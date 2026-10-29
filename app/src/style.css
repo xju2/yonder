@@ -354,6 +354,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 .md-preview img { max-width: 100%; }
 .md-preview table { border-collapse: collapse; }
 .md-preview th, .md-preview td { border: 1px solid rgb(127 127 127 / 0.35); padding: 4px 10px; }
+.md-preview .md-frontmatter td { vertical-align: top; }
+.md-preview .md-frontmatter ul { margin: 0; padding-left: 18px; }
+.md-preview .md-frontmatter td:first-child { font-weight: 600; color: var(--fg-dim); }
 .md-preview blockquote { margin: 0; padding-left: 12px; border-left: 3px solid rgb(127 127 127 / 0.4); opacity: 0.85; }
 .md-preview h1, .md-preview h2 { border-bottom: 1px solid rgb(127 127 127 / 0.25); padding-bottom: 4px; }
 .viewer { flex: 1; min-width: 0; display: flex; flex-direction: column; }

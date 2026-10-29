@@ -17,7 +17,8 @@
     "@xterm/xterm": "^6.0.0",
     "marked": "^18.0.14",
     "monaco-editor": "^0.57.0",
-    "pdfjs-dist": "^6.3.289"
+    "pdfjs-dist": "^6.3.289",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.1",

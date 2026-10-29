@@ -8,6 +8,7 @@ import CssWorker from "monaco-editor/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/language/html/html.worker?worker";
 import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import { marked } from "marked";
+import { parse as parseYaml } from "yaml";
 import "./languages";
 import "./latex";
 // The code font, bundled: Zed's default is a variant of IBM Plex Mono.
@@ -89,6 +90,44 @@ function sanitize(html: string): DocumentFragment {
   const frag = document.createDocumentFragment();
   frag.append(...doc.body.childNodes);
   return frag;
+}
+
+/** A leading `---` YAML block, as a two-column table of its top-level keys. */
+const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+
+function yamlNode(v: unknown): Node {
+  if (Array.isArray(v)) {
+    const ul = document.createElement("ul");
+    for (const item of v) {
+      const li = ul.appendChild(document.createElement("li"));
+      li.append(yamlNode(item));
+    }
+    return ul;
+  }
+  if (v && typeof v === "object") {
+    const table = document.createElement("table");
+    table.className = "md-frontmatter";
+    for (const [k, val] of Object.entries(v)) {
+      const row = table.insertRow();
+      row.insertCell().textContent = k;
+      row.insertCell().append(yamlNode(val));
+    }
+    return table;
+  }
+  return document.createTextNode(v === null ? "" : String(v));
+}
+
+/** The parsed frontmatter as nested tables and lists; the YAML as written if it does not parse. */
+function frontmatterView(yaml: string): Node {
+  try {
+    const v = parseYaml(yaml);
+    if (v && typeof v === "object" && !Array.isArray(v)) return yamlNode(v);
+  } catch {
+    // Fall through to the raw text.
+  }
+  const pre = document.createElement("pre");
+  pre.textContent = yaml;
+  return pre;
 }
 
 const isMarkdown = (path: string) => /\.(md|markdown|mdown|mkd)$/i.test(path);
@@ -795,8 +834,20 @@ export class Editors {
       const frame = document.createElement("div");
       frame.className = "md-preview";
       // Each top-level block carries its first source line, for double click.
-      const tokens = marked.lexer(tab.model.getValue());
+      let source = tab.model.getValue();
       let line = 1;
+      const fm = FRONTMATTER.exec(source);
+      if (fm) {
+        const block = document.createElement("div");
+        block.style.display = "contents";
+        block.dataset.line = "1";
+        block.dataset.raw = fm[0];
+        block.append(frontmatterView(fm[1]));
+        frame.append(block);
+        line += fm[0].split("\n").length - 1;
+        source = source.slice(fm[0].length);
+      }
+      const tokens = marked.lexer(source);
       for (const t of tokens) {
         const block = document.createElement("div");
         block.style.display = "contents";
