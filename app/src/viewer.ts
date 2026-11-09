@@ -223,6 +223,8 @@ class PdfViewer implements Viewer {
   private observer: IntersectionObserver;
   private resize: ResizeObserver;
   private generation = 0;
+  /** Scroll position as a fraction of the content height, kept while the tab is hidden. */
+  private pos = 0;
 
   constructor(onReload: () => void) {
     this.el.className = "viewer pdf-viewer";
@@ -248,13 +250,19 @@ class PdfViewer implements Viewer {
       },
       { root: this.pagesEl, rootMargin: "100% 0px" },
     );
+    // Detached (another tab showing) the element has no size and loses its scroll.
+    this.pagesEl.addEventListener("scroll", () => {
+      if (this.pagesEl.clientWidth > 0 && this.pagesEl.scrollHeight)
+        this.pos = this.pagesEl.scrollTop / this.pagesEl.scrollHeight;
+    });
     let lastWidth = 0;
     this.resize = new ResizeObserver(() => {
       const w = this.pagesEl.clientWidth;
-      if (this.zoom === null && w > 0 && w !== lastWidth) {
+      if (w === 0) return;
+      if (this.zoom === null && w !== lastWidth) {
         lastWidth = w;
         void this.layout();
-      }
+      } else this.restore();
     });
     this.resize.observe(this.pagesEl);
   }
@@ -277,14 +285,9 @@ class PdfViewer implements Viewer {
       void doc.loadingTask.destroy();
       return;
     }
-    // Keep the reading position across reloads of a regenerated file.
-    const ratio = this.pagesEl.scrollHeight
-      ? this.pagesEl.scrollTop / this.pagesEl.scrollHeight
-      : 0;
     const old = this.doc;
     this.doc = doc;
     await this.layout();
-    this.pagesEl.scrollTop = ratio * this.pagesEl.scrollHeight;
     void old?.loadingTask.destroy();
     this.infoEl.textContent = this.info();
   }
@@ -338,7 +341,13 @@ class PdfViewer implements Viewer {
       return { el, rendered: 0, task: null };
     });
     this.pagesEl.replaceChildren(...this.pages.map((p) => p.el));
+    // Keep the reading position across zooms, resizes and reloads.
+    this.restore();
     for (const p of this.pages) this.observer.observe(p.el);
+  }
+
+  private restore() {
+    this.pagesEl.scrollTop = this.pos * this.pagesEl.scrollHeight;
   }
 
   private async renderPage(n: number) {
