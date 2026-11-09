@@ -486,6 +486,7 @@ const terminals = new TerminalPanel(
   (path) => {
     const before = polishing.get(path);
     polishing.delete(path);
+    editors.lock(path, false);
     if (before !== undefined) void editors.showChanges(path, before, "Claude");
   },
 );
@@ -505,7 +506,16 @@ const polishing = new Map<string, string>();
 // shortcut: assumes bash/zsh on the remote; fish quotes differently.
 const sq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
+/** The Claude terminal closed or lost its connection before finishing. */
+function abandonPolish() {
+  for (const path of polishing.keys()) editors.lock(path, false);
+  if (polishing.size) status("Claude stopped before finishing; the file is editable again.");
+  polishing.clear();
+}
+
 async function polish() {
+  const busy = [...polishing.keys()][0];
+  if (busy) return status(`Claude is still working on ${baseName(busy)}.`);
   const snap = await editors.snapshot();
   if (!snap) return;
   const [a, b] = snap.lines ?? [0, 0];
@@ -520,10 +530,12 @@ async function polish() {
   const prompt =
     `In ${snap.path}: ${preset.ask}.${scope} Keep the meaning, and keep LaTeX commands, ` +
     `math, citations, references and labels unchanged. Edit the file directly; do not ask questions.`;
+  // Claude edits the file on the remote; typing meanwhile would be overwritten.
   polishing.set(snap.path, snap.text);
+  editors.lock(snap.path, true);
   // When Claude exits, the shell tells Yonder, which shows the diff.
   const done = `printf '\\033]7777;done;%s\\007' ${sq(snap.path)}`;
-  await terminals.create(null, `claude -p --permission-mode acceptEdits ${sq(prompt)}; ${done}`);
+  terminals.run("claude", `claude -p --permission-mode acceptEdits ${sq(prompt)}; ${done}`, abandonPolish);
 }
 
 $("toggle-terminal").addEventListener("click", () => terminals.toggle());

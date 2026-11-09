@@ -44,6 +44,10 @@ interface Term {
   ackTimer: number;
   /** The tab was closed; its xterm is disposed. */
   closed: boolean;
+  /** Set by `run`: the name it is reused by. */
+  name?: string;
+  /** Called once when the shell ends or the tab closes. */
+  onEnd?: () => void;
 }
 
 /** The text size of every terminal, changed with Cmd+= / Cmd+- / Cmd+0 and remembered. */
@@ -131,8 +135,22 @@ export class TerminalPanel {
     this.sash.hidden = true;
   }
 
-  /** A new shell, in `cwd` or else the open folder, running `run` if given. */
-  async create(cwd: string | null = null, run?: string) {
+  /**
+   * Run `cmd` in this workspace's terminal called `name`, starting it if
+   * needed, so repeated jobs share one tab. `onEnd` runs if that shell goes away.
+   */
+  run(name: string, cmd: string, onEnd: () => void) {
+    const t = this.mine().find((x) => x.name === name && x.alive && !x.closed);
+    if (!t) return void this.create(null, { name, cmd, onEnd });
+    t.onEnd = onEnd;
+    this.panel.hidden = false;
+    this.sash.hidden = false;
+    this.select(t);
+    api.ptyWrite(t.conn, t.pty!, cmd + "\r").catch(() => this.markDead(t));
+  }
+
+  /** A new shell, in `cwd` or else the open folder. */
+  async create(cwd: string | null = null, job?: { name: string; cmd: string; onEnd: () => void }) {
     const conn = this.conn();
     if (conn === null) return;
     this.panel.hidden = false;
@@ -182,10 +200,12 @@ export class TerminalPanel {
       pty: null,
       alive: false,
       view,
-      tab: this.buildTab(),
+      tab: this.buildTab(job?.name),
       unacked: 0,
       ackTimer: 0,
       closed: false,
+      name: job?.name,
+      onEnd: job?.onEnd,
     };
     this.terms.push(t);
     this.select(t);
@@ -231,7 +251,7 @@ export class TerminalPanel {
       if (t.alive && t.pty !== null) api.ptyResize(conn, t.pty, cols, rows).catch(() => {});
     });
     // The shell reads it once it starts; the terminal holds it until then.
-    if (run) api.ptyWrite(conn, t.pty, run + "\r").catch(() => this.markDead(t));
+    if (job) api.ptyWrite(conn, t.pty, job.cmd + "\r").catch(() => this.markDead(t));
     // The panel may have been resized while the shell started.
     if (term.cols !== cols || term.rows !== rows) {
       api.ptyResize(conn, t.pty!, term.cols, term.rows).catch(() => {});
@@ -249,11 +269,11 @@ export class TerminalPanel {
     }
   }
 
-  private buildTab(): HTMLElement {
+  private buildTab(name?: string): HTMLElement {
     const tab = document.createElement("div");
     tab.className = "term-tab";
     const label = document.createElement("span");
-    label.textContent = `shell ${++this.count}`;
+    label.textContent = name ?? `shell ${++this.count}`;
     const close = document.createElement("button");
     close.className = "close";
     close.textContent = "×";
@@ -295,8 +315,15 @@ export class TerminalPanel {
     if (focus) t.term.focus();
   }
 
+  private ended(t: Term) {
+    const f = t.onEnd;
+    t.onEnd = undefined;
+    f?.();
+  }
+
   private close(t: Term) {
     t.closed = true;
+    this.ended(t);
     clearTimeout(t.ackTimer);
     if (t.alive && t.pty !== null) api.ptyClose(t.conn, t.pty).catch(() => {});
     if (t.pty !== null) this.byPty.delete(`${t.conn}:${t.pty}`);
@@ -345,6 +372,7 @@ export class TerminalPanel {
 
   private markDead(t: Term) {
     t.alive = false;
+    this.ended(t);
     t.tab.classList.add("dead");
   }
 

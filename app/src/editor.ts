@@ -625,6 +625,22 @@ export class Editors {
     this.diffTab(`diff:${who}:${path}`, name, `${name} (${who})`, path, languageFor(path), before, after.text);
   }
 
+  /** Files someone else (Claude) is rewriting: read-only until they finish. */
+  private locked = new Set<string>();
+
+  lock(path: string, on: boolean) {
+    if (on) this.locked.add(path);
+    else this.locked.delete(path);
+    this.applyLocks();
+  }
+
+  private applyLocks() {
+    const readOnlyMessage = { value: "Claude is editing this file; it unlocks when Claude finishes." };
+    const active = this.active?.path;
+    this.editor.updateOptions({ readOnly: !!active && this.locked.has(active), readOnlyMessage });
+    this.side?.editor.updateOptions({ readOnly: this.locked.has(this.side.tab.path), readOnlyMessage });
+  }
+
   /** Show a comparison in tab `key`, opening it if needed. */
   private diffTab(
     key: string,
@@ -956,6 +972,7 @@ export class Editors {
       if (editor.hasTextFocus()) this.position(cursorText(editor));
     });
     this.side = { editor, el, tab };
+    this.applyLocks();
     editor.focus();
   }
 
@@ -1092,6 +1109,7 @@ export class Editors {
     this.placeholder.hidden = hasText || !!viewer || !!diff || !!preview;
     this.placeholder.textContent = tab ? tab.note : "Open a file from the tree.";
     this.editor.setModel(tab?.model ?? null);
+    this.applyLocks();
     if (tab?.model) {
       if (tab.view) this.editor.restoreViewState(tab.view);
       if (!preview) this.editor.focus();
