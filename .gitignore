@@ -28,3 +28,7 @@ app/src-tauri/gen/
 
 # Copied from pdfjs-dist by app/scripts/copy-pdfjs.mjs
 app/public/pdfjs/
+
+skill*
+.claude*
+.agent*

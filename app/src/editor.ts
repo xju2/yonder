@@ -259,7 +259,7 @@ export class Editors {
     private onActive: (path: string | null) => void,
     private position: (text: string) => void,
     private onSaved: () => void,
-    private onTabMenu: (path: string, reload: (() => void) | null) => void,
+    private onTabMenu: (path: string, reload: (() => void) | null, split: (() => void) | null) => void,
     /** A tab was double-clicked: show its file in the tree. */
     private onReveal: (path: string) => void,
     /** The Jupyter page for a notebook; it may take a while to start. */
@@ -1000,7 +1000,14 @@ export class Editors {
           ? () => void this.reload(tab)
           : null;
       // A diff tab's key is diff:<rev>:<file>.
-      this.onTabMenu(tab.path.replace(/^diff:[^:]*:/, ""), reload);
+      const split = tab.model
+        ? () => {
+            this.show(tab);
+            if (this.side && this.side.tab !== tab) this.unsplit();
+            this.toggleSplit();
+          }
+        : null;
+      this.onTabMenu(tab.path.replace(/^diff:[^:]*:/, ""), reload, split);
     });
     this.tabsEl.append(tab.el);
   }

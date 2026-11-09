@@ -339,7 +339,7 @@ async function renamePath(path: string) {
   }
 }
 
-const pathMenu = (path: string, reload: (() => void) | null = null) => {
+const pathMenu = (path: string, reload: (() => void) | null = null, split: (() => void) | null = null) => {
   const items: [string, string, (() => void) | null, boolean?][] = [
     [
       "ctx-select",
@@ -356,6 +356,7 @@ const pathMenu = (path: string, reload: (() => void) | null = null) => {
       !!compareBase && compareBase !== path,
     ],
     ["ctx-reload", "Reload", reload],
+    ["ctx-split", "Split view", split],
     ["ctx-jupyter", "Show Jupyter Log", /\.ipynb$/i.test(path) && conn ? showJupyterLog : null],
     ["ctx-new-file", "New File…", conn ? () => void newFile(path) : null],
     ["ctx-terminal", "Open in Terminal", conn ? () => void terminalHere(path) : null],

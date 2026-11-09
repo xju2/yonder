@@ -342,9 +342,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 /* ---- image and PDF viewers */
 
-#viewer { flex: 1; min-height: 0; display: flex; }
+#viewer { flex: 1; min-height: 0; min-width: 0; display: flex; }
 #diff { flex: 1; min-height: 0; }
-.md-preview, .notebook { flex: 1; border: none; background: var(--bg); }
+.md-preview, .notebook { flex: 1; min-width: 0; border: none; background: var(--bg); }
 .md-preview { overflow: auto; box-sizing: border-box; user-select: text; color: var(--fg);
   font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; padding: 16px max(32px, calc((100% - 820px) / 2)) 48px; }
 .md-preview pre, .md-preview code { font: 12.5px "SF Mono", Menlo, Monaco, monospace; background: rgb(127 127 127 / 0.12); border-radius: 4px; }
