@@ -77,6 +77,8 @@ export class TerminalPanel {
     private conn: () => number | null,
     /** `yonder FILE` was run in a terminal. */
     private onOpen: (path: string) => void,
+    /** A command run with `create` reported it is done with this file. */
+    private onDone: (path: string) => void,
   ) {
     void api.onPtyExit((e) => this.exited(e.conn, e.pty, e.code));
     dark.addEventListener("change", () => {
@@ -129,8 +131,8 @@ export class TerminalPanel {
     this.sash.hidden = true;
   }
 
-  /** A new shell, in `cwd` or else the open folder. */
-  async create(cwd: string | null = null) {
+  /** A new shell, in `cwd` or else the open folder, running `run` if given. */
+  async create(cwd: string | null = null, run?: string) {
     const conn = this.conn();
     if (conn === null) return;
     this.panel.hidden = false;
@@ -150,6 +152,7 @@ export class TerminalPanel {
     term.parser.registerOscHandler(7777, (data) => {
       // Only from the workspace showing: a hidden one may be on another host.
       if (data.startsWith("open;/") && t.ws === this.ws) this.onOpen(data.slice("open;".length));
+      if (data.startsWith("done;/") && t.ws === this.ws) this.onDone(data.slice("done;".length));
       return true;
     });
     // Let the show/hide shortcut through instead of sending it to the shell.
@@ -227,6 +230,8 @@ export class TerminalPanel {
     term.onResize(({ cols, rows }) => {
       if (t.alive && t.pty !== null) api.ptyResize(conn, t.pty, cols, rows).catch(() => {});
     });
+    // The shell reads it once it starts; the terminal holds it until then.
+    if (run) api.ptyWrite(conn, t.pty, run + "\r").catch(() => this.markDead(t));
     // The panel may have been resized while the shell started.
     if (term.cols !== cols || term.rows !== rows) {
       api.ptyResize(conn, t.pty!, term.cols, term.rows).catch(() => {});

@@ -1237,6 +1237,12 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .copy()
         .paste()
         .select_all()
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id("polish", "Polish with Claude…")
+                .accelerator("CmdOrCtrl+Alt+L")
+                .build(app)?,
+        )
         .build()?;
     let view = SubmenuBuilder::new(app, "View")
         .item(
@@ -1348,7 +1354,7 @@ fn main() {
             | "new-workspace" | "close-workspace" | "find-in-folder" | "install-cli"
             | "toggle-wrap" | "auto-save" | "go-to-tab" | "reveal-in-tree"
             | "close-all-tabs" | "close-other-tabs" | "reopen-tab" | "save-all"
-            | "next-tab" | "prev-tab") => {
+            | "next-tab" | "prev-tab" | "polish") => {
                 let _ = app.emit("menu", id);
             }
             // The right-click menus in the UI: their own actions never fire.

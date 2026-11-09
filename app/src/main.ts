@@ -454,6 +454,7 @@ void api.onMenu((id) => {
   }
   else if (id === "toggle-sidebar") toggleSidebar();
   else if (id === "markdown-preview") editors.togglePreview();
+  else if (id === "polish") void polish();
   else if (id === "split-editor") editors.toggleSplit();
   else if (id === "reveal-in-tree") {
     const path = tree.chosen();
@@ -482,7 +483,48 @@ const terminals = new TerminalPanel(
   () => conn?.root ?? null,
   () => conn?.generation ?? null,
   (path) => conn && void showFile(conn.host, path),
+  (path) => {
+    const before = polishing.get(path);
+    polishing.delete(path);
+    if (before !== undefined) void editors.showChanges(path, before, "Claude");
+  },
 );
+
+// ---- Polish with Claude: a preset prompt run by Claude Code in a terminal on the remote
+
+const POLISH = [
+  { label: "Fix grammar", ask: "Fix grammar, spelling and punctuation, and smooth awkward phrasing" },
+  { label: "More concise", ask: "Make it more concise: cut redundant words and sentences" },
+  { label: "Clearer", ask: "Improve its clarity and the flow between sentences" },
+  { label: "Academic tone", ask: "Make the tone fit a scientific paper: precise and formal, without hype" },
+];
+/** The text of each file Claude is working on, from before it started. */
+const polishing = new Map<string, string>();
+
+/** Quote for a POSIX shell. */
+// shortcut: assumes bash/zsh on the remote; fish quotes differently.
+const sq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+
+async function polish() {
+  const snap = await editors.snapshot();
+  if (!snap) return;
+  const [a, b] = snap.lines ?? [0, 0];
+  const what = snap.lines ? (a === b ? `line ${a}` : `lines ${a}-${b}`) : "the whole file";
+  const choice = await ask(`Polish ${what} of ${baseName(snap.path)} with Claude`, [
+    ...POLISH.map((p, i) => ({ value: String(i), label: p.label })),
+    { value: "cancel", label: "Cancel" },
+  ]);
+  const preset = POLISH[Number(choice)];
+  if (!preset) return;
+  const scope = snap.lines ? ` Change only ${what}; leave the rest of the file as it is.` : "";
+  const prompt =
+    `In ${snap.path}: ${preset.ask}.${scope} Keep the meaning, and keep LaTeX commands, ` +
+    `math, citations, references and labels unchanged. Edit the file directly; do not ask questions.`;
+  polishing.set(snap.path, snap.text);
+  // When Claude exits, the shell tells Yonder, which shows the diff.
+  const done = `printf '\\033]7777;done;%s\\007' ${sq(snap.path)}`;
+  await terminals.create(null, `claude -p --permission-mode acceptEdits ${sq(prompt)}; ${done}`);
+}
 
 $("toggle-terminal").addEventListener("click", () => terminals.toggle());
 $("term-new").addEventListener("click", () => void terminals.create());

@@ -582,10 +582,62 @@ export class Editors {
     }
     this.status("");
     if (gen !== this.generation) return;
-    const lang = languageFor(b);
+    this.diffTab(key, name, name, `${a} ↔ ${b}`, languageFor(b), fa.text, fb.text);
+  }
+
+  /**
+   * Save the active text tab and say what to work on: its selected lines, or
+   * null for the whole file. Null if there is no text tab or it did not save.
+   */
+  async snapshot(): Promise<{ path: string; text: string; lines: [number, number] | null } | null> {
+    const tab = this.active;
+    if (!tab?.model) return null;
+    const sel = this.editor.getModel() === tab.model ? this.editor.getSelection() : null;
+    let lines: [number, number] | null = null;
+    if (sel && !sel.isEmpty()) {
+      // A selection of whole lines ends at column 1 of the next one.
+      const end = sel.endColumn === 1 && sel.endLineNumber > sel.startLineNumber ? sel.endLineNumber - 1 : sel.endLineNumber;
+      lines = [sel.startLineNumber, end];
+    }
+    if (this.isDirty(tab)) await this.save(tab);
+    if (this.isDirty(tab)) return null;
+    return { path: tab.path, text: tab.model.getValue(), lines };
+  }
+
+  /** Reload `path` and show what changed since it read `before`. */
+  async showChanges(path: string, before: string, who: string) {
+    const name = baseName(path);
+    const gen = this.generation;
+    const open = this.tabs.find((t) => t.path === path);
+    if (open) await this.refreshViewer(open);
+    let after;
+    try {
+      after = await readFile(path);
+    } catch (e) {
+      await tell(`Could not read ${name}.`, asError(e).message);
+      return;
+    }
+    if (gen !== this.generation) return;
+    if (after.text === before) {
+      this.status(`${who} made no changes to ${name}.`);
+      return;
+    }
+    this.diffTab(`diff:${who}:${path}`, name, `${name} (${who})`, path, languageFor(path), before, after.text);
+  }
+
+  /** Show a comparison in tab `key`, opening it if needed. */
+  private diffTab(
+    key: string,
+    name: string,
+    label: string,
+    title: string,
+    lang: string,
+    original: string | null,
+    modified: string | null,
+  ) {
     const raced = this.tabs.find((t) => t.path === key);
     if (raced) {
-      this.setDiff(raced, name, lang, fa.text, fb.text);
+      this.setDiff(raced, name, lang, original, modified);
       return this.show(raced);
     }
     const tab: Tab = {
@@ -600,12 +652,12 @@ export class Editors {
       version: null,
       loading: null,
       diff: null,
-      label: name,
+      label,
       preview: null,
     };
-    this.setDiff(tab, name, lang, fa.text, fb.text);
+    this.setDiff(tab, name, lang, original, modified);
     this.buildTab(tab);
-    tab.el.title = `${a} ↔ ${b}`;
+    tab.el.title = title;
     this.tabs.push(tab);
     this.show(tab);
   }

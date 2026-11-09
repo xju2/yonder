@@ -84,6 +84,11 @@ dialog. Cancel ends that login attempt.
   showing author, year and title; filter by any of them. `\ref{`, `\eqref{` and
   `\cref{` complete labels from the file and the files it `\input`s. Compile
   where you like, in the terminal, and open the PDF in the viewer.
+- **Polish with Claude:** select a paragraph (or nothing, for the whole file)
+  and press <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd> (Edit menu), then pick a prompt
+  such as Fix grammar or More concise. Yonder saves the file and runs Claude Code
+  (`claude`, which must be installed and logged in on the remote) in a new terminal;
+  when it finishes, a tab shows what it changed.
 - **Notebooks:** a `.ipynb` file opens in JupyterLab in a tab, running on
   the remote in the workspace folder. As in VS Code, the kernel is the Python
   of the nearest `.venv`, `venv` or `env` (uv's included), looked for from the
