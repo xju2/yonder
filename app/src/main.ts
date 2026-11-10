@@ -942,7 +942,12 @@ window.addEventListener("resize", () => {
 void getCurrentWindow().onCloseRequested(async (event) => {
   if (!editors.hasUnsaved()) return;
   event.preventDefault();
-  await confirmQuit();
+  // Closes this window only; Quit (or the last window going) ends the app.
+  const choice = await ask("Some files have unsaved changes.", [
+    { value: "cancel", label: "Keep editing", primary: true },
+    { value: "close", label: "Close without saving", danger: true },
+  ]);
+  if (choice === "close") await getCurrentWindow().destroy();
 });
 
 async function installCli() {

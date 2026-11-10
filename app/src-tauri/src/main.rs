@@ -48,6 +48,11 @@ struct AppState {
     tunnels: Mutex<HashMap<(u64, u16), u16>>,
     /// Folders and files macOS asked us to open (`yonder .`), until the UI takes them.
     opened: Mutex<Vec<Opened>>,
+    /// The window each connection belongs to, by connection id; closing the
+    /// window closes its connections.
+    owners: Mutex<HashMap<u64, String>>,
+    /// The window whose connection attempt is under way: ssh's questions go there.
+    asker: Mutex<Option<String>>,
 }
 
 type Streams = Arc<Mutex<HashMap<u64, (u64, Sink)>>>;
@@ -101,11 +106,35 @@ struct Opened {
     is_dir: bool,
 }
 
-/// Bring the window forward, for a file opened from another app's terminal.
-fn focus_window(app: &AppHandle) {
-    if let Some(w) = app.webview_windows().into_values().next() {
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+/// The focused window, or any window when none has focus.
+fn front_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    let windows = app.webview_windows();
+    windows
+        .values()
+        .find(|w| w.is_focused().unwrap_or(false))
+        .or_else(|| windows.values().next())
+        .cloned()
+}
+
+/// Bring a window forward, for a file opened from another app's terminal.
+fn focus_window(app: &AppHandle) -> Option<String> {
+    let w = front_window(app)?;
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+    Some(w.label().to_string())
+}
+
+/// Another window, starting at the connect screen.
+fn new_window(app: &AppHandle) {
+    static NEXT: AtomicU64 = AtomicU64::new(2);
+    let label = format!("w{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let built = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default())
+        .title("Yonder")
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(640.0, 400.0)
+        .build();
+    if let Err(e) = built {
+        eprintln!("yonder: new window: {e}");
     }
 }
 
@@ -280,21 +309,26 @@ fn agent_dirs(app: &AppHandle) -> Vec<PathBuf> {
 #[tauri::command]
 async fn connect(
     app: AppHandle,
+    window: tauri::Window,
     state: State<'_, AppState>,
     host: String,
     path: String,
 ) -> Result<ConnInfo, CmdError> {
     let _attempt = state.connecting.lock().await;
     let generation = state.generation.fetch_add(1, Ordering::Relaxed) + 1;
+    let label = window.label().to_string();
+    *state.asker.lock().unwrap() = Some(label.clone());
 
     let log_app = app.clone();
+    let log_to = label.clone();
     let log = Arc::new(move |line: LogLine| {
         let level = match line.level {
             Level::Step => "step",
             Level::Warn => "warn",
             Level::Remote => "remote",
         };
-        let _ = log_app.emit(
+        let _ = log_app.emit_to(
+            log_to.as_str(),
             "conn-log",
             LogEvent {
                 level,
@@ -331,6 +365,7 @@ async fn connect(
         .lock()
         .unwrap()
         .insert(generation, Arc::clone(&conn));
+    state.owners.lock().unwrap().insert(generation, label);
     state
         .terminals
         .lock()
@@ -349,6 +384,7 @@ async fn connect(
         let reason = watcher.closed().await;
         let state = app.state::<AppState>();
         state.conns.lock().unwrap().remove(&generation);
+        state.owners.lock().unwrap().remove(&generation);
         state.terminals.lock().unwrap().remove(&generation);
         let ended: Vec<Sink> = {
             let mut streams = state.streams.lock().unwrap();
@@ -1020,7 +1056,11 @@ fn start_askpass(app: &AppHandle) {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = std::sync::mpsc::channel();
         prompts.lock().unwrap().insert(id, tx);
-        let _ = handle.emit("askpass", AskpassEvent { id, prompt });
+        let asker = handle.state::<AppState>().asker.lock().unwrap().clone();
+        let _ = match asker {
+            Some(label) => handle.emit_to(label.as_str(), "askpass", AskpassEvent { id, prompt }),
+            None => handle.emit("askpass", AskpassEvent { id, prompt }),
+        };
         // ssh gives up on its own after a while; so do we.
         let answer = rx
             .recv_timeout(std::time::Duration::from_secs(300))
@@ -1049,14 +1089,17 @@ fn askpass_answer(state: State<'_, AppState>, id: u64, answer: Option<String>) {
 
 // ---- quitting with unsaved edits
 
-/// Quit now: the UI found no unsaved edits, or the person chose to discard
-/// them.
+/// Quit: the asking window's person agreed. The other windows are asked to
+/// close, each holding back if it has unsaved edits; the app exits when the
+/// last window is gone.
 #[tauri::command]
-fn quit_app(app: AppHandle, state: State<'_, AppState>) {
-    for (_, conn) in state.conns.lock().unwrap().drain() {
-        conn.close();
+fn quit_app(app: AppHandle, window: tauri::Window) {
+    for (label, w) in app.webview_windows() {
+        if label != window.label() {
+            let _ = w.close();
+        }
     }
-    app.exit(0);
+    let _ = window.destroy();
 }
 
 /// Puts text on the clipboard. The web clipboard API wants a click in the
@@ -1139,7 +1182,10 @@ fn request_quit(app: &AppHandle) -> bool {
         // The window already closed, after the UI's own check.
         return true;
     }
-    let _ = app.emit("quit-requested", ());
+    if let Some(w) = front_window(app) {
+        let _ = w.set_focus();
+        let _ = app.emit_to(w.label(), "quit-requested", ());
+    }
     false
 }
 
@@ -1164,6 +1210,12 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&quit)
         .build()?;
     let file = SubmenuBuilder::new(app, "File")
+        .item(
+            &MenuItemBuilder::with_id("new-window", "New Window")
+                .accelerator("CmdOrCtrl+N")
+                .build(app)?,
+        )
+        .separator()
         .item(
             &MenuItemBuilder::with_id("switch-workspace", "Switch Workspace…")
                 .accelerator("CmdOrCtrl+Alt+O")
@@ -1349,30 +1401,53 @@ fn main() {
         .menu(build_menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "quit" if request_quit(app) => app.exit(0),
+            "new-window" => new_window(app),
             id @ ("go-to-file" | "copy-path" | "copy-relative-path" | "close-tab"
             | "toggle-sidebar" | "markdown-preview" | "split-editor" | "switch-workspace"
             | "new-workspace" | "close-workspace" | "find-in-folder" | "install-cli"
             | "toggle-wrap" | "auto-save" | "go-to-tab" | "reveal-in-tree"
             | "close-all-tabs" | "close-other-tabs" | "reopen-tab" | "save-all"
             | "next-tab" | "prev-tab" | "polish") => {
-                let _ = app.emit("menu", id);
+                if let Some(w) = front_window(app) {
+                    let _ = app.emit_to(w.label(), "menu", id);
+                }
             }
             // The right-click menus in the UI: their own actions never fire.
             id if id.starts_with("ctx-") => {
-                let _ = app.emit("menu", id);
+                if let Some(w) = front_window(app) {
+                    let _ = app.emit_to(w.label(), "menu", id);
+                }
             }
             _ => {}
         })
         // The UI already held back a close with unsaved edits, so a window
-        // that is gone means quit; do not wait for the exit request to find
-        // the window list empty.
+        // that is gone takes its connections with it, and the last one quits;
+        // do not wait for the exit request to find the window list empty.
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 let app = window.app_handle();
-                for (_, conn) in app.state::<AppState>().conns.lock().unwrap().drain() {
-                    conn.close();
+                let state = app.state::<AppState>();
+                let label = window.label();
+                let mine: Vec<u64> = state
+                    .owners
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(_, l)| l.as_str() == label)
+                    .map(|(id, _)| *id)
+                    .collect();
+                let mut conns = state.conns.lock().unwrap();
+                for id in mine {
+                    if let Some(conn) = conns.remove(&id) {
+                        conn.close();
+                    }
                 }
-                app.exit(0);
+                if app.webview_windows().keys().all(|l| l == label) {
+                    for (_, conn) in conns.drain() {
+                        conn.close();
+                    }
+                    app.exit(0);
+                }
             }
         })
         .build(tauri::generate_context!())
@@ -1391,8 +1466,9 @@ fn main() {
                         is_dir: p.is_dir(),
                         path: p.to_string_lossy().into_owned(),
                     }));
-                focus_window(app);
-                let _ = app.emit("opened", ());
+                if let Some(label) = focus_window(app) {
+                    let _ = app.emit_to(label.as_str(), "opened", ());
+                }
             }
             // Quitting from the Dock, or the last window closing: the UI
             // decides. `code` is set when we exit on purpose.

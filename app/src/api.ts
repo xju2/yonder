@@ -1,7 +1,11 @@
 // Typed wrappers around the Tauri commands in src-tauri/src/main.rs.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { type EventCallback, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+
+// Events for this window and app-wide ones; not those sent to other windows.
+const listen = <T>(event: string, f: EventCallback<T>) => getCurrentWebviewWindow().listen<T>(event, f);
 
 export interface ConnInfo {
   generation: number;
@@ -249,7 +253,7 @@ export const search = (dir: string, query: SearchQuery) =>
 
 // ---- quitting
 
-/** Quit without further questions. */
+/** Quit: close the other windows (each asks about its own unsaved edits) and this one. */
 export const quitApp = () => invoke<void>("quit_app");
 /** Cmd+Q or the Dock asked to quit while edits are unsaved. */
 export const onQuitRequested = (f: () => void): Promise<UnlistenFn> =>
