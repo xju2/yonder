@@ -16,6 +16,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/400-italic.css";
 import "@fontsource/ibm-plex-mono/700.css";
 import "@fontsource/ibm-plex-mono/700-italic.css";
+import { merge3 } from "./merge";
 import { asError, gitDiff, readBytes, readFile, stat, writeFile } from "./api";
 import type { DiffRequest } from "./git";
 import { ask, tell } from "./modal";
@@ -152,6 +153,8 @@ interface Tab {
   note: string;
   /** Hash of the remote content this tab is based on. */
   hash: string | null;
+  /** The text that hash belongs to: the common ancestor when merging a remote change. */
+  base: string | null;
   savedVersion: number;
   view: monaco.editor.ICodeEditorViewState | null;
   el: HTMLElement;
@@ -388,6 +391,7 @@ export class Editors {
       model: null,
       note: "",
       hash: file.hash,
+      base: file.text,
       savedVersion: 0,
       view: null,
       el: document.createElement("div"),
@@ -439,6 +443,7 @@ export class Editors {
       model: null,
       note: "",
       hash: null,
+      base: null,
       savedVersion: 0,
       view: null,
       el: document.createElement("div"),
@@ -488,6 +493,7 @@ export class Editors {
       model: null,
       note: `Starting Jupyter for ${name}…`,
       hash: null,
+      base: null,
       savedVersion: 0,
       view: null,
       el: document.createElement("div"),
@@ -548,6 +554,7 @@ export class Editors {
       model: null,
       note: "",
       hash: null,
+      base: null,
       savedVersion: 0,
       view: null,
       el: document.createElement("div"),
@@ -661,6 +668,7 @@ export class Editors {
       model: null,
       note: "",
       hash: null,
+      base: null,
       savedVersion: 0,
       view: null,
       el: document.createElement("div"),
@@ -781,7 +789,7 @@ export class Editors {
       if (s.version === tab.version || model.isDisposed()) return;
       if (this.isDirty(tab)) {
         tab.version = s.version;
-        this.status(`${name} changed on the remote. Saving will ask before overwriting it.`);
+        this.status(`${name} changed on the remote. Saving will merge in its changes.`);
         return;
       }
       const file = await readFile(tab.path);
@@ -793,6 +801,7 @@ export class Editors {
       model.pushEditOperations([], [{ range: model.getFullModelRange(), text: file.text }], () => null);
       if (view && this.active === tab) this.editor.restoreViewState(view);
       tab.hash = file.hash;
+      tab.base = file.text;
       tab.savedVersion = model.getAlternativeVersionId();
       this.paintTab(tab);
       this.status(`Reloaded ${name}: it changed on the remote.`);
@@ -810,14 +819,16 @@ export class Editors {
     if (/\.json$/i.test(tab.path) && this.editor.getModel() === model) {
       await this.editor.getAction("editor.action.formatDocument")?.run();
     }
-    const text = model.getValue();
-    const version = model.getAlternativeVersionId();
+    let text = model.getValue();
+    let version = model.getAlternativeVersionId();
     const name = baseName(tab.path);
     let expected = tab.hash;
+    let merged = false;
     for (;;) {
       try {
         const w = await writeFile(tab.path, text, expected);
         tab.hash = w.hash;
+        tab.base = text;
         tab.version = w.version;
         tab.savedVersion = version;
         this.paintTab(tab);
@@ -826,6 +837,17 @@ export class Editors {
         return;
       } catch (e) {
         const err = asError(e);
+        if (err.kind === "conflict" && !merged) {
+          merged = true;
+          const m = await this.mergeRemote(tab);
+          if (m === "clean") {
+            text = model.getValue();
+            version = model.getAlternativeVersionId();
+            expected = tab.hash;
+            continue;
+          }
+          if (m === "conflicts") return;
+        }
         if (err.kind === "conflict") {
           const choice = await ask(
             `${name} changed on the remote since you opened it.`,
@@ -852,6 +874,40 @@ export class Editors {
     }
   }
 
+  /**
+   * Merge the remote file's changes into the unsaved edits, as git would, as
+   * one edit Undo takes back. Overlapping changes get conflict markers to fix
+   * by hand before saving again. "failed" means the person must choose.
+   */
+  private async mergeRemote(tab: Tab): Promise<"clean" | "conflicts" | "failed"> {
+    const model = tab.model!;
+    const name = baseName(tab.path);
+    let file;
+    try {
+      file = await readFile(tab.path);
+    } catch {
+      return "failed";
+    }
+    if (tab.base === null || file.text === null || model.isDisposed()) return "failed";
+    const m = merge3(tab.base, model.getValue(), file.text, "Yonder (your edits)", "remote");
+    if (!m) return "failed";
+    const view = this.active === tab ? this.editor.saveViewState() : null;
+    model.pushEditOperations([], [{ range: model.getFullModelRange(), text: m.text }], () => null);
+    model.pushStackElement();
+    if (view && this.active === tab) this.editor.restoreViewState(view);
+    // The merge now builds on the remote file.
+    tab.hash = file.hash;
+    tab.base = file.text;
+    tab.version = file.version;
+    this.paintTab(tab);
+    if (m.conflicts === 0) return "clean";
+    await tell(
+      `${name} changed on the remote; ${m.conflicts} change${m.conflicts === 1 ? "" : "s"} overlap yours.`,
+      "Both versions are in the file between <<<<<<< and >>>>>>> markers. Keep what you want, remove the markers, and save again. Undo takes the merge back.",
+    );
+    return "conflicts";
+  }
+
   /** Replace the tab's content with what is on the remote now. */
   private async reload(tab: Tab) {
     try {
@@ -859,6 +915,7 @@ export class Editors {
       if (!tab.model || file.text === null) return;
       tab.model.setValue(file.text);
       tab.hash = file.hash;
+      tab.base = file.text;
       tab.version = file.version;
       tab.savedVersion = tab.model.getAlternativeVersionId();
       this.paintTab(tab);

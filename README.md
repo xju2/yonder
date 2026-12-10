@@ -33,8 +33,10 @@ whether to trust an unknown host key), Yonder shows the question in a
 dialog. Cancel ends that login attempt.
 
 - **Save:** <kbd>Cmd</kbd>+<kbd>S</kbd>. If the file changed on the remote
-  since you opened it (a batch job rewrote it, say), Yonder asks before
-  overwriting.
+  since you opened it (a batch job or another editor rewrote it, say), Yonder
+  merges its changes with yours line by line, as `git merge` does. Changes
+  that overlap are left between `<<<<<<<` and `>>>>>>>` markers for you to
+  sort out before saving again; Undo takes the merge back.
   `.json` files are formatted as they are saved.
 - **Close all tabs:** <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd>; it asks about unsaved edits.
 - **Close other tabs:** <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> keeps only the current tab.
