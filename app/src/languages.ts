@@ -234,3 +234,29 @@ languages.setMonarchTokensProvider("latex", {
     displayMath: [[/\\\]/, "string", "@pop"], { include: "math" }],
   },
 });
+
+// Monaco's shell grammar ends $( … ) at the first ")" and lets a quote pop
+// every state, so "$(dirname "$0")" leaves a string open for the rest of the
+// file. Nest parens and quotes, and colour $vars inside double quotes.
+// @ts-expect-error: no type declarations for Monaco's language definitions
+import { language as shell } from "monaco-editor/languages/definitions/shell/shell.js";
+languages.setMonarchTokensProvider("shell", {
+  ...shell,
+  tokenizer: {
+    ...shell.tokenizer,
+    stringBody: [[/'/, "string", "@pop"], [/[^']+/, "string"]],
+    dblStringBody: [
+      [/"/, "string", "@pop"],
+      [/\\./, "string"],
+      { include: "@parameters" },
+      [/[^"\\$]+|\$/, "string"],
+    ],
+    parameterBodyParen: [
+      [/\(/, "variable", "@push"],
+      [/\)/, "variable", "@pop"],
+      { include: "@strings" },
+      [/[^#:%*@\-!_()'"]+/, "variable"],
+      [/[#:%*@\-!_]/, "delimiter"],
+    ],
+  },
+});
