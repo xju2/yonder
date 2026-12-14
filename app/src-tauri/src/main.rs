@@ -1324,12 +1324,12 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         )
         .item(
             &MenuItemBuilder::with_id("next-tab", "Next Tab")
-                .accelerator("CmdOrCtrl+Alt+Right")
+                .accelerator("CmdOrCtrl+Shift+BracketRight")
                 .build(app)?,
         )
         .item(
             &MenuItemBuilder::with_id("prev-tab", "Previous Tab")
-                .accelerator("CmdOrCtrl+Alt+Left")
+                .accelerator("CmdOrCtrl+Shift+BracketLeft")
                 .build(app)?,
         )
         .item(

@@ -475,6 +475,19 @@ void api.onMenu((id) => {
   // Cmd+W closes the terminal that has the keyboard, else the editor tab.
   else if (id === "close-tab" && !terminals.closeFocused()) editors.closeActive();
 });
+// The menu shows ⇧⌘[ / ⇧⌘]; ⌥⌘← / ⌥⌘→ still switch tabs too.
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (!e.metaKey || !e.altKey || e.shiftKey || e.ctrlKey || workspace.hidden) return;
+    const step = ({ ArrowRight: 1, ArrowLeft: -1 } as const)[e.key as "ArrowRight"];
+    if (!step || !conn || document.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    editors.stepTab(step);
+  },
+  true,
+);
 const terminals = new TerminalPanel(
   $("terminal-panel"),
   $("panel-sash"),
