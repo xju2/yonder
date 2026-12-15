@@ -64,7 +64,9 @@ dialog. Cancel ends that login attempt.
   <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> closes the current one: its tabs
   (unsaved edits too, after asking) and terminals go, it leaves the recent
   list, and the next recent workspace opens. Its Jupyter keeps running until
-  the connection ends.
+  the connection ends. The bar on the far left shows the workspaces opened
+  in this window; click one, or press <kbd>Cmd</kbd>+<kbd>1</kbd>…<kbd>9</kbd>,
+  to switch to it.
 - **Search:** <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> or the sidebar's
   **Search** tab finds text in every file of the folder (with match case,
   whole word and regular expression toggles; ⋯ adds files to include and

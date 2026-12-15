@@ -30,6 +30,8 @@ let conn: api.ConnInfo | null = null;
 let target = { host: "", folder: "" };
 /** The open workspace as resolved: host and folder. */
 let wsKey: string | null = null;
+/** Workspaces opened in this window, in the order of the bar on the left (⌘1…⌘9). */
+const opened: { key: string; host: string; folder: string }[] = [];
 /** Live connections by host; the workspaces on a host share one. */
 const hosts = new Map<string, api.ConnInfo>();
 
@@ -614,6 +616,7 @@ async function openWorkspace(host: string, folder: string): Promise<boolean> {
     saveRecent(target);
     await startSession(info);
     const key = `${info.host}:${info.root}`;
+    if (!opened.some((w) => w.key === key)) opened.push({ key, host: info.host, folder: info.root });
     const from = wsKey;
     if (key !== from) {
       wsKey = key;
@@ -624,6 +627,7 @@ async function openWorkspace(host: string, folder: string): Promise<boolean> {
       search.reset();
       await tree.switchTo(from, key, info.root);
     }
+    paintWsBar();
     void git.refreshChanges();
   } catch (err) {
     const ce = api.asError(err);
@@ -718,7 +722,10 @@ async function closeWorkspace() {
   const gone = target;
   const { [wsKey]: _, ...tabs } = loadTabs();
   // Null first: closing tabs must not save an empty list over the old one.
+  const at = opened.findIndex((w) => w.key === wsKey);
+  if (at >= 0) opened.splice(at, 1);
   wsKey = null;
+  paintWsBar();
   editors.closeAll();
   terminals.closeAll();
   try {
@@ -736,6 +743,48 @@ async function closeWorkspace() {
     $("connect-cancel").hidden = true;
   }
 }
+
+/** The bar on the left: one button per open workspace, the current one marked. */
+function paintWsBar() {
+  const bar = $("ws-bar");
+  bar.replaceChildren(
+    ...opened.map((w, i) => {
+      const b = document.createElement("button");
+      const name = w.folder.split("/").pop() || "/";
+      b.textContent = name.slice(0, 2);
+      b.title = `${w.key}${i < 9 ? ` (⌘${i + 1})` : ""}`;
+      b.setAttribute("aria-label", b.title);
+      b.setAttribute("aria-current", String(w.key === wsKey));
+      b.addEventListener("click", () => switchToOpened(i));
+      return b;
+    }),
+  );
+  const add = document.createElement("button");
+  add.className = "ws-new";
+  add.textContent = "+";
+  add.title = "New workspace (⇧⌘N)";
+  add.setAttribute("aria-label", add.title);
+  add.addEventListener("click", showConnect);
+  bar.append(add);
+}
+
+function switchToOpened(i: number) {
+  const w = opened[i];
+  if (w && w.key !== wsKey) void openWorkspace(w.host, w.folder);
+}
+
+// ⌘1…⌘9 switch to the workspaces in the bar, from anywhere in the window.
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (!e.metaKey || e.altKey || e.shiftKey || e.ctrlKey || !/^Digit[1-9]$/.test(e.code)) return;
+    if (workspace.hidden || document.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    switchToOpened(Number(e.code.slice(5)) - 1);
+  },
+  true,
+);
 
 /** New Workspace (⇧⌘N): the connect screen, with a way back. */
 function showConnect() {
@@ -901,7 +950,8 @@ const sash = $("sash");
 sash.addEventListener("pointerdown", (e) => {
   sash.setPointerCapture(e.pointerId);
   const move = (ev: PointerEvent) => {
-    const w = Math.min(Math.max(ev.clientX, 140), window.innerWidth - 300);
+    const x = ev.clientX - $("sidebar").getBoundingClientRect().left;
+    const w = Math.min(Math.max(x, 140), window.innerWidth - 300);
     document.documentElement.style.setProperty("--sidebar", `${w}px`);
     remember("yonder.sidebar", w);
   };

@@ -116,9 +116,32 @@ button:disabled { opacity: 0.6; cursor: default; }
 #workspace {
   height: 100%;
   display: grid;
-  grid-template-columns: var(--sidebar) 4px 1fr;
+  grid-template-columns: 44px var(--sidebar) 4px 1fr;
   grid-template-rows: minmax(0, 1fr) 24px;
 }
+#ws-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  background: var(--bg-side);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+#ws-bar button {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+#ws-bar button[aria-current="true"] { background: var(--accent); color: var(--accent-fg); }
+#ws-bar .ws-new { background: none; color: var(--fg-dim); font-size: 18px; font-weight: normal; }
 #sidebar {
   background: var(--bg-side);
   display: flex;
@@ -274,7 +297,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 #tree .label { overflow: hidden; text-overflow: ellipsis; }
 #tree .note { color: var(--fg-dim); font-style: italic; padding: 1px 0 1px 22px; }
 
-#workspace.sidebar-hidden { grid-template-columns: 1fr; }
+#workspace.sidebar-hidden { grid-template-columns: 44px 1fr; }
 #workspace.sidebar-hidden #sidebar, #workspace.sidebar-hidden #sash { display: none; }
 
 #sash { cursor: col-resize; background: var(--border); background-clip: content-box; padding: 0 1.5px; }
