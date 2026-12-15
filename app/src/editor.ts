@@ -287,6 +287,11 @@ export class Editors {
     return this.tabs.some((t) => this.isDirty(t));
   }
 
+  /** Whether workspace `key`, put away by switchTo, has unsaved edits. */
+  hasUnsavedIn(key: string): boolean {
+    return !!this.kept.get(key)?.tabs.some((t) => this.isDirty(t));
+  }
+
   /** Drop this workspace's tabs, unsaved edits included; the caller has asked. */
   closeAll() {
     this.generation++;
@@ -947,6 +952,7 @@ export class Editors {
     tab.viewer?.dispose();
     this.dropDiff(tab);
     if (this.active === tab) this.show(this.tabs[Math.min(i, this.tabs.length - 1)] ?? null);
+    if (tab.el.classList.contains("dirty")) this.tabsEl.dispatchEvent(new Event("dirtychange"));
   }
 
   /** Switch the active Markdown tab between its text and a rendered view. */
@@ -1139,7 +1145,11 @@ export class Editors {
   }
 
   private paintTab(tab: Tab) {
-    tab.el.classList.toggle("dirty", this.isDirty(tab));
+    const dirty = this.isDirty(tab);
+    // Tell the workspace bar only when it flips, not on every keystroke.
+    const flipped = dirty !== tab.el.classList.contains("dirty");
+    tab.el.classList.toggle("dirty", dirty);
+    if (flipped) this.tabsEl.dispatchEvent(new Event("dirtychange"));
     tab.el.classList.toggle("active", tab === this.active);
   }
 

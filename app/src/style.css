@@ -176,12 +176,29 @@ button:disabled { opacity: 0.6; cursor: default; }
   border-radius: 0 3px 3px 0;
   background: var(--fg);
 }
+/* A dot for unsaved edits, as on editor tabs. */
+#ws-bar button.dirty span::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg);
+  border: 2px solid var(--bg-side);
+}
+/* A host whose connection dropped: its folders go grey until it is back. */
+#ws-bar button.offline span { filter: grayscale(1); opacity: 0.5; }
+#ws-bar button.offline small { color: var(--fg-dim); text-decoration: line-through; }
 /* While ⌘ is held, each icon shows the digit that switches to it. */
 #ws-bar.show-keys span[data-key]::after {
   content: attr(data-key);
   position: absolute;
+  top: auto;
   right: -4px;
   bottom: -4px;
+  border: none;
   min-width: 14px;
   height: 14px;
   border-radius: 7px;

@@ -65,8 +65,11 @@ dialog. Cancel ends that login attempt.
   (unsaved edits too, after asking) and terminals go, it leaves the recent
   list, and the next recent workspace opens. Its Jupyter keeps running until
   the connection ends. The bar on the far left shows the workspaces opened
-  in this window; click one, or press <kbd>Cmd</kbd>+<kbd>1</kbd>…<kbd>9</kbd>,
-  to switch to it.
+  in this window, grouped by host; click one, or press
+  <kbd>Cmd</kbd>+<kbd>1</kbd>…<kbd>9</kbd>, to switch to it (holding
+  <kbd>Cmd</kbd> shows the numbers). A dot marks unsaved edits; a host whose
+  connection dropped goes grey. Right-click a workspace to close it, copy its
+  path or open another folder on its host.
 - **Search:** <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> or the sidebar's
   **Search** tab finds text in every file of the folder (with match case,
   whole word and regular expression toggles; ⋯ adds files to include and

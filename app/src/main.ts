@@ -141,6 +141,7 @@ let droppedWhileConnecting: string | null = null;
 void api.onClosed((e) => {
   for (const [h, c] of hosts) if (c.generation === e.generation) hosts.delete(h);
   terminals.disconnected(e.generation);
+  paintWsBar();
   if (!conn || e.generation !== conn.generation) return;
   if (connecting) droppedWhileConnecting = e.reason;
   else connectionLost(e.reason);
@@ -369,13 +370,18 @@ const pathMenu = (path: string, reload: (() => void) | null = null, split: (() =
     ["ctx-copy", "Copy Path", () => void copyPath(path, false)],
     ["ctx-copy-rel", "Copy Relative Path", () => void copyPath(path, true)],
   ];
+  popupMenu(items);
+};
+
+/** A right-click menu; items without an action are left out, `enabled: false` greys one out. */
+function popupMenu(items: [string, string, (() => void) | null, boolean?][]) {
   ctxActions = Object.fromEntries(items.flatMap(([id, , f]) => (f ? [[id, f]] : [])));
   void Menu.new({
     items: items
       .filter(([, , f]) => f)
       .map(([id, text, , enabled]) => ({ id, text, enabled: enabled ?? true })),
   }).then((m) => m.popup());
-};
+}
 
 function showJupyterLog() {
   const log = conn && jupyter.log(conn.host, conn.root);
@@ -591,6 +597,7 @@ async function startSession(info: api.ConnInfo) {
   const title = `${info.root.split("/").pop() || "/"} — ${info.host} — Yonder`;
   document.title = title;
   void getCurrentWindow().setTitle(title);
+  paintWsBar();
 }
 
 // ---- workspaces: one folder on one host each, switched in this window
@@ -766,10 +773,22 @@ function paintWsBar() {
       }
       if (i < 9) icon.dataset.key = String(i + 1);
       b.append(icon);
-      b.title = `${w.key}${i < 9 ? ` (⌘${i + 1})` : ""}`;
+      const dirty = w.key === wsKey ? editors.hasUnsavedHere() : editors.hasUnsavedIn(w.key);
+      const offline = !hosts.has(w.host);
+      b.classList.toggle("dirty", dirty);
+      b.classList.toggle("offline", offline);
+      b.title = [
+        `${w.key}${i < 9 ? ` (⌘${i + 1})` : ""}`,
+        dirty && "Unsaved edits",
+        offline && "Disconnected: switching to it reconnects",
+      ].filter(Boolean).join("\n");
       b.setAttribute("aria-label", b.title);
       b.setAttribute("aria-current", String(w.key === wsKey));
       b.addEventListener("click", () => switchToOpened(i));
+      b.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        wsMenu(i);
+      });
       return b;
     }),
   );
@@ -778,8 +797,34 @@ function paintWsBar() {
   add.textContent = "+";
   add.title = "New workspace (⇧⌘N)";
   add.setAttribute("aria-label", add.title);
-  add.addEventListener("click", showConnect);
+  add.addEventListener("click", () => showConnect());
   bar.append(add);
+}
+$("tabs").addEventListener("dirtychange", () => paintWsBar());
+
+function wsMenu(i: number) {
+  const w = opened[i];
+  const current = w.key === wsKey;
+  popupMenu([
+    ["ctx-ws-switch", "Switch to Workspace", current ? null : () => switchToOpened(i)],
+    ["ctx-ws-new", `New Workspace on ${w.host}…`, () => showConnect(w.host)],
+    [
+      "ctx-ws-copy",
+      "Copy Path",
+      () =>
+        void api.copyText(w.folder).then(
+          () => status(`Copied ${w.folder}`),
+          (e) => status(`Could not copy: ${api.asError(e).message}`),
+        ),
+    ],
+    ["ctx-ws-close", "Close Workspace…", () => void closeOpened(i)],
+  ]);
+}
+
+/** Close a workspace from the bar: bring it forward first, so closing asks about its own unsaved edits. */
+async function closeOpened(i: number) {
+  const w = opened[i];
+  if (w.key === wsKey || (await openWorkspace(w.host, w.folder))) await closeWorkspace();
 }
 
 /** "maia_integrated_eval_acorn" → "MIE", "muonCollider" → "MC", "jobs" → "Jo". */
@@ -818,13 +863,13 @@ document.addEventListener(
 );
 
 /** New Workspace (⇧⌘N): the connect screen, with a way back. */
-function showConnect() {
+function showConnect(host = conn?.host ?? "") {
   connectView.hidden = false;
   workspace.hidden = true;
   connectError.hidden = true;
   connectLog.replaceChildren();
   $("connect-cancel").hidden = !conn;
-  hostInput.value = conn?.host ?? "";
+  hostInput.value = host;
   folderInput.value = "";
   paintRecent();
   void paintHosts();
