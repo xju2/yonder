@@ -751,7 +751,12 @@ function paintWsBar() {
     ...opened.map((w, i) => {
       const b = document.createElement("button");
       const name = w.folder.split("/").pop() || "/";
-      b.textContent = name.slice(0, 2);
+      const icon = document.createElement("span");
+      icon.textContent = initials(name);
+      icon.style.background = `hsl(${hue(w.key)} 55% 40%)`;
+      const host = document.createElement("small");
+      host.textContent = w.host;
+      b.append(icon, host);
       b.title = `${w.key}${i < 9 ? ` (⌘${i + 1})` : ""}`;
       b.setAttribute("aria-label", b.title);
       b.setAttribute("aria-current", String(w.key === wsKey));
@@ -767,6 +772,17 @@ function paintWsBar() {
   add.addEventListener("click", showConnect);
   bar.append(add);
 }
+
+/** "maia_integrated_eval_acorn" → "MIE", "muonCollider" → "MC", "jobs" → "Jo". */
+function initials(name: string): string {
+  const words = name.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[^A-Za-z0-9]+/).filter(Boolean);
+  if (words.length < 2) return (words[0] ?? name).slice(0, 2).replace(/^./, (c) => c.toUpperCase());
+  return words.slice(0, 3).map((w) => w[0].toUpperCase()).join("");
+}
+console.assert(initials("maia_integrated_eval_acorn") === "MIE" && initials("muonCollider") === "MC" && initials("jobs") === "Jo" && initials("/") === "/");
+
+/** A steady colour per workspace, so the same one always looks the same. */
+const hue = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
 
 function switchToOpened(i: number) {
   const w = opened[i];
