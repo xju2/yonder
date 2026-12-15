@@ -753,7 +753,8 @@ function paintWsBar() {
       const name = w.folder.split("/").pop() || "/";
       const icon = document.createElement("span");
       icon.textContent = initials(name);
-      icon.style.background = `hsl(${hue(w.key)} 55% 40%)`;
+      icon.style.background = `hsl(${hue(w.folder)} 55% 40%)`;
+      icon.style.setProperty("--ring", `hsl(${hue(w.host)} 70% 50%)`);
       const host = document.createElement("small");
       host.textContent = w.host;
       b.append(icon, host);
