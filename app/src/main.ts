@@ -616,7 +616,11 @@ async function openWorkspace(host: string, folder: string): Promise<boolean> {
     saveRecent(target);
     await startSession(info);
     const key = `${info.host}:${info.root}`;
-    if (!opened.some((w) => w.key === key)) opened.push({ key, host: info.host, folder: info.root });
+    if (!opened.some((w) => w.key === key)) {
+      // Next to the others on its host, so each host's folders sit together.
+      const after = opened.map((w) => w.host).lastIndexOf(info.host) + 1;
+      opened.splice(after || opened.length, 0, { key, host: info.host, folder: info.root });
+    }
     const from = wsKey;
     if (key !== from) {
       wsKey = key;
