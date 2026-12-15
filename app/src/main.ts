@@ -759,9 +759,13 @@ function paintWsBar() {
       icon.textContent = initials(name);
       icon.style.background = `hsl(${hue(w.folder)} 55% 40%)`;
       icon.style.setProperty("--ring", `hsl(${hue(w.host)} 70% 50%)`);
-      const host = document.createElement("small");
-      host.textContent = w.host;
-      b.append(icon, host);
+      // The host's name heads its group of folders only.
+      if (opened[i - 1]?.host !== w.host) {
+        const host = document.createElement("small");
+        host.textContent = w.host;
+        b.append(host);
+      }
+      b.append(icon);
       b.title = `${w.key}${i < 9 ? ` (⌘${i + 1})` : ""}`;
       b.setAttribute("aria-label", b.title);
       b.setAttribute("aria-current", String(w.key === wsKey));
