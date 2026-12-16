@@ -1303,7 +1303,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("markdown-preview", "Toggle Markdown Preview")
+            &MenuItemBuilder::with_id("markdown-preview", "Toggle Preview")
                 .accelerator("CmdOrCtrl+Shift+V")
                 .build(app)?,
         )

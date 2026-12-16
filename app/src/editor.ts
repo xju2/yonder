@@ -955,13 +955,21 @@ export class Editors {
     if (tab.el.classList.contains("dirty")) this.tabsEl.dispatchEvent(new Event("dirtychange"));
   }
 
-  /** Switch the active Markdown tab between its text and a rendered view. */
+  /** Switch the active Markdown or HTML tab between its text and a rendered view. */
   togglePreview() {
     const tab = this.active;
-    if (!tab?.model || !isMarkdown(tab.path)) return;
+    if (!tab?.model) return;
     if (tab.preview) {
       tab.preview = null;
-    } else {
+    } else if (/\.html?$/i.test(tab.path)) {
+      const frame = document.createElement("iframe");
+      frame.className = "md-preview html-preview";
+      // Empty sandbox: no scripts, forms or navigating the app. Relative
+      // assets (./style.css) are not fetched from the remote.
+      frame.sandbox.value = "";
+      frame.srcdoc = tab.model.getValue();
+      tab.preview = frame;
+    } else if (isMarkdown(tab.path)) {
       const frame = document.createElement("div");
       frame.className = "md-preview";
       // Each top-level block carries its first source line, for double click.

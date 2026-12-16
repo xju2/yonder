@@ -437,6 +437,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 .md-preview, .notebook { flex: 1; min-width: 0; border: none; background: var(--bg); }
 .md-preview { overflow: auto; box-sizing: border-box; user-select: text; color: var(--fg);
   font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; padding: 16px max(32px, calc((100% - 820px) / 2)) 48px; }
+/* A page that sets no background expects white, as in a browser. */
+.md-preview.html-preview { padding: 0; background: #fff; }
 .md-preview pre, .md-preview code { font: 12.5px "SF Mono", Menlo, Monaco, monospace; background: rgb(127 127 127 / 0.12); border-radius: 4px; }
 .md-preview code { padding: 1px 4px; }
 .md-preview pre { padding: 10px 12px; overflow: auto; }
