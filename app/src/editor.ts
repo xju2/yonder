@@ -131,6 +131,31 @@ function frontmatterView(yaml: string): Node {
   return pre;
 }
 
+/**
+ * `html` with each `<pre class="mermaid">` replaced by its drawing, or null if
+ * there is none. Mermaid is large, so it loads on first use.
+ */
+async function drawMermaid(html: string): Promise<string | null> {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const blocks = [...doc.querySelectorAll("pre.mermaid")];
+  if (!blocks.length) return null;
+  const { default: mermaid } = await import("mermaid");
+  mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
+  for (const [i, pre] of blocks.entries()) {
+    try {
+      const { svg } = await mermaid.render(`yonder-mermaid-${i}`, pre.textContent ?? "");
+      // The class pages written for Claude style the drawn diagram with.
+      const div = doc.createElement("div");
+      div.className = "mermaid-diagram";
+      div.innerHTML = svg;
+      pre.replaceWith(div);
+    } catch {
+      // A diagram with a syntax error stays as its source text.
+    }
+  }
+  return "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;
+}
+
 const isMarkdown = (path: string) => /\.(md|markdown|mdown|mkd)$/i.test(path);
 
 export const baseName = (path: string) => path.split("/").pop() || path;
@@ -967,7 +992,14 @@ export class Editors {
       // Empty sandbox: no scripts, forms or navigating the app. Relative
       // assets (./style.css) are not fetched from the remote.
       frame.sandbox.value = "";
-      frame.srcdoc = tab.model.getValue();
+      const html = tab.model.getValue();
+      frame.srcdoc = html;
+      // The frame runs no scripts, so Yonder draws the page's diagrams.
+      if (html.includes("mermaid")) {
+        void drawMermaid(html).then((drawn) => {
+          if (drawn && tab.preview === frame) frame.srcdoc = drawn;
+        });
+      }
       tab.preview = frame;
     } else if (isMarkdown(tab.path)) {
       const frame = document.createElement("div");

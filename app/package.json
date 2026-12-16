@@ -16,6 +16,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "marked": "^18.0.14",
+    "mermaid": "^12.4.1",
     "monaco-editor": "^0.57.0",
     "pdfjs-dist": "^6.3.289",
     "yaml": "^2.9.1"
