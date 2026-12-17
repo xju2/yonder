@@ -7,7 +7,6 @@ import JsonWorker from "monaco-editor/language/json/json.worker?worker";
 import CssWorker from "monaco-editor/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/language/html/html.worker?worker";
 import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
-import { marked } from "marked";
 import { parse as parseYaml } from "yaml";
 import "./languages";
 import "./latex";
@@ -17,7 +16,7 @@ import "@fontsource/ibm-plex-mono/400-italic.css";
 import "@fontsource/ibm-plex-mono/700.css";
 import "@fontsource/ibm-plex-mono/700-italic.css";
 import { merge3 } from "./merge";
-import { joinPath } from "./tree";
+import { drawMermaidIn, enhance, ID_PREFIX, marked, resolvePath } from "./markdown";
 import { asError, gitDiff, readBytes, readFile, stat, writeFile } from "./api";
 import type { DiffRequest } from "./git";
 import { ask, tell } from "./modal";
@@ -87,6 +86,7 @@ function sanitize(html: string): DocumentFragment {
   doc.body.querySelectorAll("*").forEach((n) => {
     for (const a of [...n.attributes]) {
       if (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value)) n.removeAttribute(a.name);
+      else if (a.name === "id" || a.name === "name") a.value = ID_PREFIX + a.value;
     }
   });
   const frag = document.createDocumentFragment();
@@ -140,20 +140,7 @@ async function drawMermaid(html: string): Promise<string | null> {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const blocks = [...doc.querySelectorAll("pre.mermaid")];
   if (!blocks.length) return null;
-  const { default: mermaid } = await import("mermaid");
-  mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
-  for (const [i, pre] of blocks.entries()) {
-    try {
-      const { svg } = await mermaid.render(`yonder-mermaid-${i}`, pre.textContent ?? "");
-      // The class pages written for Claude style the drawn diagram with.
-      const div = doc.createElement("div");
-      div.className = "mermaid-diagram";
-      div.innerHTML = svg;
-      pre.replaceWith(div);
-    } catch {
-      // A diagram with a syntax error stays as its source text.
-    }
-  }
+  await drawMermaidIn(blocks, false);
   return "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;
 }
 
@@ -1031,12 +1018,12 @@ export class Editors {
       }
       // The page cannot fetch remote files, so relative images come in as blobs.
       // shortcut: blob URLs are never revoked; revoke on preview close if memory matters.
-      const dir = tab.path.slice(0, tab.path.lastIndexOf("/") + 1);
+      const dir = tab.path.slice(0, tab.path.lastIndexOf("/"));
       for (const img of frame.querySelectorAll("img")) {
         const src = img.getAttribute("src") ?? "";
         if (!src || /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(src)) continue;
         const rel = decodeURIComponent(src.split(/[?#]/)[0]);
-        const path = rel.startsWith("/") ? rel : joinPath(dir, rel);
+        const path = resolvePath(dir, rel);
         img.removeAttribute("src");
         void readBytes(path).then(
           (bytes) => {
@@ -1046,9 +1033,20 @@ export class Editors {
           () => (img.title = `Could not read ${path}`),
         );
       }
-      // Links must not navigate the app.
+      void enhance(frame);
+      // Links must not navigate the app: #anchors scroll, relative paths open in a tab.
       frame.addEventListener("click", (e) => {
-        if ((e.target as Element).closest("a")) e.preventDefault();
+        const a = (e.target as Element).closest("a");
+        if (!a) return;
+        e.preventDefault();
+        const href = a.getAttribute("href") ?? "";
+        if (href.startsWith("#")) {
+          const id = CSS.escape(ID_PREFIX + decodeURIComponent(href.slice(1)));
+          frame.querySelector(`[id="${id}"], [name="${id}"]`)?.scrollIntoView();
+        } else if (href && !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) {
+          const rel = decodeURIComponent(href.split(/[?#]/)[0]);
+          if (rel) void this.open(resolvePath(dir, rel));
+        }
       });
       frame.addEventListener("dblclick", (e) => {
         const block = (e.target as Element).closest<HTMLElement>("[data-line]");
