@@ -256,6 +256,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* ---- git views */
 
 .git-title { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-repo { max-width: 55%; margin-right: 4px; }
 .git-body { flex: 1; overflow: auto; padding: 4px 0; }
 .git-note { margin: 8px 12px; color: var(--fg-dim); }
 .git-note.error { color: var(--danger); white-space: pre-wrap; }

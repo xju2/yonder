@@ -3,6 +3,7 @@
 
 import * as api from "./api";
 import { ask, tell } from "./modal";
+import { joinPath } from "./tree";
 
 export interface DiffRequest {
   repo: string;
@@ -54,6 +55,30 @@ export function relativeTime(seconds: number, now = Date.now() / 1000): string {
   return "just now";
 }
 
+/** Git repositories in the folders under `dir`, up to `depth` levels down,
+ * not looking inside a repository once found. Hidden folders are skipped. */
+export async function nestedRepos(dir: string, depth = 3): Promise<string[]> {
+  const found: string[] = [];
+  let level = [dir];
+  for (let d = 0; d <= depth && level.length; d++) {
+    const next: string[] = [];
+    await Promise.all(
+      level.map(async (p) => {
+        const entries = await api.listDir(p).catch(() => [] as api.Entry[]);
+        if (p !== dir && entries.some((e) => e.name === ".git")) return void found.push(p);
+        for (const e of entries) {
+          if (e.kind === "dir" && !e.symlink && !e.name.startsWith(".") && e.name !== "node_modules") {
+            next.push(joinPath(p, e.name));
+          }
+        }
+      }),
+    );
+    // shortcut: very wide folders are only partly searched; walk in batches if that misses repos
+    level = next.slice(0, 300);
+  }
+  return found.sort();
+}
+
 /** A row for one changed file: status letter, name, and folder. */
 function changeRow(
   c: api.GitChange,
@@ -95,6 +120,10 @@ function changeRow(
 
 export class GitPanel {
   private repo: string | null = null;
+  /** Repositories below an open folder that is not in one; null until looked for. */
+  private repos: string[] | null = null;
+  /** Which of `repos` the views show. */
+  private chosen: string | null = null;
   private loadedSkip = 0;
   private historyDone = false;
   private changesBusy: Promise<void> | null = null;
@@ -121,6 +150,8 @@ export class GitPanel {
     this.historyRun++;
     this.changesBusy = null;
     this.repo = null;
+    this.repos = null;
+    this.chosen = null;
     this.message = "";
     this.loadedSkip = 0;
     this.historyDone = false;
@@ -142,6 +173,20 @@ export class GitPanel {
   private header(view: HTMLElement, title: string, onRefresh: () => void): HTMLElement {
     const h = el("header");
     h.append(el("span", "git-title", title));
+    const dir = this.dir();
+    if (this.repos?.length && dir) {
+      const pick = el("select", "git-repo");
+      pick.title = "Repository";
+      pick.setAttribute("aria-label", "Repository");
+      for (const r of this.repos) {
+        const o = el("option", undefined, r.slice(dir.length).replace(/^\//, ""));
+        o.value = r;
+        pick.append(o);
+      }
+      pick.value = this.chosen ?? "";
+      pick.addEventListener("change", () => this.choose(pick.value));
+      h.append(pick);
+    }
     const b = el("button", undefined, "↻");
     b.title = "Refresh";
     b.setAttribute("aria-label", "Refresh");
@@ -149,6 +194,38 @@ export class GitPanel {
     h.append(b);
     view.replaceChildren(h);
     return h;
+  }
+
+  /** Show another of the nested repositories. */
+  private choose(repo: string) {
+    this.chosen = repo;
+    this.repo = null;
+    // Drop the answer of a run still asking about the previous repository.
+    this.session++;
+    this.changesBusy = null;
+    this.message = "";
+    const hadHistory = this.loadedSkip > 0 || this.historyDone;
+    this.historyRun++;
+    this.loadedSkip = 0;
+    this.historyDone = false;
+    this.historyEl.replaceChildren();
+    void this.refreshChanges();
+    if (hadHistory) void this.reloadHistory();
+  }
+
+  /** `git status` of the open folder, or else of the chosen repository below it. */
+  private async statusOf(dir: string) {
+    const result = await api.gitStatus(dir);
+    if (result.repo) return result;
+    if (!this.repos) {
+      const session = this.session;
+      const found = await nestedRepos(dir);
+      if (session !== this.session) return result;
+      this.repos = found;
+    }
+    if (!this.repos.length) return result;
+    if (!this.chosen || !this.repos.includes(this.chosen)) this.chosen = this.repos[0];
+    return api.gitStatus(this.chosen);
   }
 
   private async loadChanges() {
@@ -162,7 +239,7 @@ export class GitPanel {
     }
     let result;
     try {
-      result = await api.gitStatus(dir);
+      result = await this.statusOf(dir);
     } catch (e) {
       if (session !== this.session) return;
       this.header(this.changesEl, "Changes", () => void this.refreshChanges());
@@ -300,13 +377,16 @@ export class GitPanel {
       if (!dir) return;
       let repo;
       try {
-        repo = (await api.gitStatus(dir)).repo;
+        repo = (await this.statusOf(dir)).repo;
       } catch (e) {
         if (run === this.historyRun) list.append(el("p", "git-note error", api.asError(e).message));
         return;
       }
       if (run !== this.historyRun) return;
       this.repo = repo;
+      // Now the repository picker, if any, can be drawn.
+      this.header(this.historyEl, "History", () => void this.reloadHistory());
+      this.historyEl.append(list);
     }
     if (!this.repo) {
       list.append(el("p", "git-note", "This folder is not in a git repository."));
