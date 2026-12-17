@@ -17,10 +17,11 @@ import "@fontsource/ibm-plex-mono/400-italic.css";
 import "@fontsource/ibm-plex-mono/700.css";
 import "@fontsource/ibm-plex-mono/700-italic.css";
 import { merge3 } from "./merge";
+import { joinPath } from "./tree";
 import { asError, gitDiff, readBytes, readFile, stat, writeFile } from "./api";
 import type { DiffRequest } from "./git";
 import { ask, tell } from "./modal";
-import { createViewer, viewKindFor, type ViewKind, type Viewer } from "./viewer";
+import { createViewer, extension, IMAGE_TYPES, viewKindFor, type ViewKind, type Viewer } from "./viewer";
 
 self.MonacoEnvironment = {
   getWorker(_id: string, label: string) {
@@ -1027,6 +1028,23 @@ export class Editors {
         line += t.raw.split("\n").length - 1;
         block.append(sanitize(marked.parser(Object.assign([t], { links: tokens.links }))));
         frame.append(block);
+      }
+      // The page cannot fetch remote files, so relative images come in as blobs.
+      // shortcut: blob URLs are never revoked; revoke on preview close if memory matters.
+      const dir = tab.path.slice(0, tab.path.lastIndexOf("/") + 1);
+      for (const img of frame.querySelectorAll("img")) {
+        const src = img.getAttribute("src") ?? "";
+        if (!src || /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(src)) continue;
+        const rel = decodeURIComponent(src.split(/[?#]/)[0]);
+        const path = rel.startsWith("/") ? rel : joinPath(dir, rel);
+        img.removeAttribute("src");
+        void readBytes(path).then(
+          (bytes) => {
+            const type = IMAGE_TYPES[extension(path)] ?? "application/octet-stream";
+            img.src = URL.createObjectURL(new Blob([bytes], { type }));
+          },
+          () => (img.title = `Could not read ${path}`),
+        );
       }
       // Links must not navigate the app.
       frame.addEventListener("click", (e) => {

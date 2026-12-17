@@ -6,7 +6,7 @@ import { Menu } from "@tauri-apps/api/menu";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import * as api from "./api";
 
-const IMAGE_TYPES: Record<string, string> = {
+export const IMAGE_TYPES: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -20,7 +20,7 @@ const IMAGE_TYPES: Record<string, string> = {
 
 export type ViewKind = "image" | "pdf";
 
-const extension = (path: string) => path.split("/").pop()!.split(".").pop()!.toLowerCase();
+export const extension = (path: string) => path.split("/").pop()!.split(".").pop()!.toLowerCase();
 
 export function viewKindFor(path: string): ViewKind | null {
   const ext = extension(path);
