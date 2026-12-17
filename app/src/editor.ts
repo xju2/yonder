@@ -156,6 +156,13 @@ export interface Place {
   length: number;
 }
 
+/** Tab menu actions; null where they do not apply. */
+export interface TabActions {
+  closeOthers: (() => void) | null;
+  closeRight: (() => void) | null;
+  duplicate: (() => void) | null;
+}
+
 /** Each model gets its own URI: two workspaces may open the same path. */
 let modelSeq = 0;
 
@@ -275,7 +282,7 @@ export class Editors {
     private onActive: (path: string | null) => void,
     private position: (text: string) => void,
     private onSaved: () => void,
-    private onTabMenu: (path: string, reload: (() => void) | null, split: (() => void) | null) => void,
+    private onTabMenu: (path: string, reload: (() => void) | null, split: (() => void) | null, more: TabActions) => void,
     /** A tab was double-clicked: show its file in the tree. */
     private onReveal: (path: string) => void,
     /** The Jupyter page for a notebook; it may take a while to start. */
@@ -311,7 +318,7 @@ export class Editors {
     this.unsplit();
     for (const t of this.tabs) {
       t.el.remove();
-      t.model?.dispose();
+      if (!t.model?.isDisposed()) t.model?.dispose();
       t.viewer?.dispose();
       this.dropDiff(t);
     }
@@ -944,7 +951,9 @@ export class Editors {
   }
 
   async close(tab: Tab) {
-    if (this.isDirty(tab)) {
+    // A duplicate keeps the file open, unsaved edits and all.
+    const twin = tab.model !== null && this.tabs.some((t) => t !== tab && t.model === tab.model);
+    if (this.isDirty(tab) && !twin) {
       const choice = await ask(`Save changes to ${baseName(tab.path)}?`, [
         { value: "save", label: "Save", primary: true },
         { value: "discard", label: "Don't save", danger: true },
@@ -961,7 +970,7 @@ export class Editors {
     const i = this.tabs.indexOf(tab);
     this.tabs.splice(i, 1);
     tab.el.remove();
-    tab.model?.dispose();
+    if (!twin) tab.model?.dispose();
     tab.viewer?.dispose();
     this.dropDiff(tab);
     if (this.active === tab) this.show(this.tabs[Math.min(i, this.tabs.length - 1)] ?? null);
@@ -1109,14 +1118,42 @@ export class Editors {
     }
   }
 
-  /** File > Close Other Tabs: all but the active one; Cancel on an unsaved file stops. */
-  async closeOthers() {
-    const keep = this.active;
+  /** File > Close Other Tabs: all but `keep`; Cancel on an unsaved file stops. */
+  async closeOthers(keep = this.active) {
     for (const tab of [...this.tabs]) {
       if (tab === keep) continue;
       await this.close(tab);
       if (this.tabs.includes(tab)) return;
     }
+  }
+
+  /** Close the tabs right of `tab`; Cancel on an unsaved file stops. */
+  async closeRight(tab: Tab) {
+    for (const t of this.tabs.slice(this.tabs.indexOf(tab) + 1)) {
+      await this.close(t);
+      if (this.tabs.includes(t)) return;
+    }
+  }
+
+  /**
+   * A second tab on the same text file, beside it: one model, so edits and
+   * saving are shared; the view and preview are its own.
+   */
+  duplicate(tab: Tab) {
+    const dup: Tab = {
+      ...tab,
+      el: document.createElement("div"),
+      view: this.active === tab ? this.editor.saveViewState() : tab.view,
+      preview: null,
+    };
+    // The file's state lives on the first tab; both read and write it there.
+    for (const k of ["model", "note", "hash", "base", "savedVersion", "version", "loading"] as const) {
+      Object.defineProperty(dup, k, { get: () => tab[k], set: (v) => Object.assign(tab, { [k]: v }) });
+    }
+    this.buildTab(dup);
+    tab.el.after(dup.el);
+    this.tabs.splice(this.tabs.indexOf(tab) + 1, 0, dup);
+    this.show(dup);
   }
 
   /** Close the tabs of `path` and of files under it, asking about unsaved edits; false if one stays open. */
@@ -1195,12 +1232,23 @@ export class Editors {
             this.toggleSplit();
           }
         : null;
-      this.onTabMenu(tab.path.replace(/^diff:[^:]*:/, ""), reload, split);
+      const i = this.tabs.indexOf(tab);
+      this.onTabMenu(tab.path.replace(/^diff:[^:]*:/, ""), reload, split, {
+        closeOthers: this.tabs.length > 1 ? () => void this.closeOthers(tab) : null,
+        closeRight: i < this.tabs.length - 1 ? () => void this.closeRight(tab) : null,
+        duplicate: tab.model && !tab.diff ? () => this.duplicate(tab) : null,
+      });
     });
     this.tabsEl.append(tab.el);
   }
 
   private paintTab(tab: Tab) {
+    // A duplicate shares its file's dirty state.
+    for (const t of this.tabs) if (t !== tab && tab.model && t.model === tab.model) this.paintOne(t);
+    this.paintOne(tab);
+  }
+
+  private paintOne(tab: Tab) {
     const dirty = this.isDirty(tab);
     // Tell the workspace bar only when it flips, not on every keystroke.
     const flipped = dirty !== tab.el.classList.contains("dirty");

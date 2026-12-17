@@ -1,7 +1,7 @@
 import { Menu } from "@tauri-apps/api/menu";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import * as api from "./api";
-import { baseName, Editors } from "./editor";
+import { baseName, Editors, type TabActions } from "./editor";
 import { Finder, Picker } from "./finder";
 import { GitPanel } from "./git";
 import { Jupyter } from "./jupyter";
@@ -342,8 +342,16 @@ async function renamePath(path: string) {
   }
 }
 
-const pathMenu = (path: string, reload: (() => void) | null = null, split: (() => void) | null = null) => {
+const pathMenu = (
+  path: string,
+  reload: (() => void) | null = null,
+  split: (() => void) | null = null,
+  tab: TabActions | null = null,
+) => {
   const items: [string, string, (() => void) | null, boolean?][] = [
+    ["ctx-close-others", "Close Other Tabs", tab?.closeOthers ?? null],
+    ["ctx-close-right", "Close Tabs to the Right", tab?.closeRight ?? null],
+    ["ctx-duplicate-tab", "Duplicate Tab", tab?.duplicate ?? null],
     [
       "ctx-select",
       "Select for Comparison",
