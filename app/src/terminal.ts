@@ -68,8 +68,6 @@ export class TerminalPanel {
   private ws = "";
   /** The terminal each other workspace had showing. */
   private lastActive = new Map<string, Term>();
-  private count = 0;
-
   constructor(
     private panel: HTMLElement,
     private sash: HTMLElement,
@@ -273,7 +271,14 @@ export class TerminalPanel {
     const tab = document.createElement("div");
     tab.className = "term-tab";
     const label = document.createElement("span");
-    label.textContent = name ?? `shell ${++this.count}`;
+    if (!name) {
+      // Lowest number not taken by this workspace's open shells.
+      const used = new Set(this.mine().map((t) => t.tab.firstChild?.textContent));
+      let n = 1;
+      while (used.has(`shell ${n}`)) n++;
+      name = `shell ${n}`;
+    }
+    label.textContent = name;
     const close = document.createElement("button");
     close.className = "close";
     close.textContent = "×";
