@@ -261,6 +261,7 @@ export const onQuitRequested = (f: () => void): Promise<UnlistenFn> =>
 
 /** Put text on the clipboard. */
 export const copyText = (text: string) => invoke<void>("copy_text", { text });
+export const openUrl = (url: string) => invoke<void>("open_url", { url });
 /** Put a PNG image, and only that, on the clipboard. */
 export const copyPng = (png: Uint8Array) => invoke<void>("copy_png", png);
 

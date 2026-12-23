@@ -1116,6 +1116,21 @@ fn copy_text(text: String) -> Result<(), String> {
     written.map_err(|e| format!("pbcopy: {e}"))
 }
 
+/// Opens a web or mail link in the default app. Links come from documents,
+/// so only these schemes pass: `open` would also run apps and files.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    let lower = url.to_ascii_lowercase();
+    if !["http://", "https://", "mailto:"].iter().any(|s| lower.starts_with(s)) {
+        return Err(format!("not a web link: {url}"));
+    }
+    std::process::Command::new("open")
+        .arg(&url)
+        .status()
+        .map_err(|e| format!("open: {e}"))?;
+    Ok(())
+}
+
 /// Puts a PNG on the clipboard, and nothing else. WebKit's own Copy Image
 /// adds HTML pointing at a blob: URL only this app can open, which web apps
 /// such as Google Slides try to fetch and fail.
@@ -1389,6 +1404,7 @@ fn main() {
             tunnel_open,
             quit_app,
             copy_text,
+            open_url,
             copy_png,
             askpass_answer,
             take_opened,

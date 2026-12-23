@@ -3,7 +3,7 @@
 // job regenerated), keeping the zoom and scroll position.
 
 import { Menu } from "@tauri-apps/api/menu";
-import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFPageProxy, PageViewport, RenderTask } from "pdfjs-dist";
 import * as api from "./api";
 
 export const IMAGE_TYPES: Record<string, string> = {
@@ -225,6 +225,11 @@ class PdfViewer implements Viewer {
   private generation = 0;
   /** Scroll position as a fraction of the content height, kept while the tab is hidden. */
   private pos = 0;
+  /** Positions (as `pos`) left by following links, for Back and Forward. */
+  private back: number[] = [];
+  private forward: number[] = [];
+  private backBtn = button("←", "Back (⌘[)", () => this.travel(this.back, this.forward));
+  private fwdBtn = button("→", "Forward (⌘])", () => this.travel(this.forward, this.back));
 
   constructor(onReload: () => void) {
     this.el.className = "viewer pdf-viewer";
@@ -233,6 +238,8 @@ class PdfViewer implements Viewer {
     this.el.append(
       toolbar(
         this.infoEl,
+        this.backBtn,
+        this.fwdBtn,
         button("−", "Zoom out", () => this.step(-1)),
         this.zoomEl,
         button("+", "Zoom in", () => this.step(1)),
@@ -265,6 +272,84 @@ class PdfViewer implements Viewer {
       } else this.restore();
     });
     this.resize.observe(this.pagesEl);
+    this.updateNav();
+    // Focusable so ⌘[ and ⌘] reach it after a click on a page.
+    this.el.tabIndex = -1;
+    this.el.addEventListener("keydown", (e) => {
+      if (!e.metaKey || (e.key !== "[" && e.key !== "]")) return;
+      e.preventDefault();
+      if (e.key === "[") this.travel(this.back, this.forward);
+      else this.travel(this.forward, this.back);
+    });
+    // The mouse's side buttons.
+    this.el.addEventListener("mouseup", (e) => {
+      if (e.button === 3) this.travel(this.back, this.forward);
+      else if (e.button === 4) this.travel(this.forward, this.back);
+    });
+  }
+
+  private updateNav() {
+    this.backBtn.disabled = this.back.length === 0;
+    this.fwdBtn.disabled = this.forward.length === 0;
+  }
+
+  /** Go to the last position of `from`, leaving the current one on `to`. */
+  private travel(from: number[], to: number[]) {
+    const pos = from.pop();
+    if (pos === undefined) return;
+    to.push(this.pos);
+    this.pos = pos;
+    this.restore();
+    this.updateNav();
+  }
+
+  /** Follow an internal link: a named destination or an explicit one. */
+  private async goTo(dest: unknown) {
+    const doc = this.doc;
+    if (!doc) return;
+    const d = (typeof dest === "string" ? await doc.getDestination(dest) : dest) as any[] | null;
+    if (!Array.isArray(d)) return;
+    const index = typeof d[0] === "number" ? d[0] : await doc.getPageIndex(d[0]);
+    const slot = this.pages[index];
+    if (!slot || doc !== this.doc) return;
+    // XYZ gives the top as d[3]; FitH and FitBH as d[2]. Other kinds show the page top.
+    const kind = d[1]?.name;
+    const top = kind === "XYZ" ? d[3] : kind === "FitH" || kind === "FitBH" ? d[2] : null;
+    let y = 0;
+    if (typeof top === "number") {
+      const vp = (await doc.getPage(index + 1)).getViewport({ scale: this.scale });
+      y = Math.max(0, vp.convertToViewportPoint(0, top)[1]);
+    }
+    this.back.push(this.pos);
+    this.forward = [];
+    this.updateNav();
+    const offset = slot.el.getBoundingClientRect().top - this.pagesEl.getBoundingClientRect().top;
+    this.pagesEl.scrollTop += offset + y;
+  }
+
+  /** Clickable boxes over the page's link annotations. */
+  private async links(page: PDFPageProxy, viewport: PageViewport): Promise<HTMLElement[]> {
+    const out: HTMLElement[] = [];
+    for (const a of await page.getAnnotations({ intent: "display" })) {
+      if (a.subtype !== "Link" || (!a.url && a.dest == null)) continue;
+      const [x1, y1] = viewport.convertToViewportPoint(a.rect[0], a.rect[1]);
+      const [x2, y2] = viewport.convertToViewportPoint(a.rect[2], a.rect[3]);
+      const link = document.createElement("a");
+      link.className = "pdf-link";
+      link.style.left = `${Math.min(x1, x2)}px`;
+      link.style.top = `${Math.min(y1, y2)}px`;
+      link.style.width = `${Math.abs(x2 - x1)}px`;
+      link.style.height = `${Math.abs(y2 - y1)}px`;
+      link.href = a.url ?? "#";
+      if (a.url) link.title = a.url;
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (a.url) void api.openUrl(a.url).catch(() => {});
+        else void this.goTo(a.dest);
+      });
+      out.push(link);
+    }
+    return out;
   }
 
   private loads = 0;
@@ -370,7 +455,8 @@ class PdfViewer implements Viewer {
     });
     try {
       await slot.task.promise;
-      slot.el.replaceChildren(canvas);
+      const links = await this.links(page, viewport).catch(() => []);
+      slot.el.replaceChildren(canvas, ...links);
       slot.rendered = scale;
     } catch {
       // Cancelled by a newer zoom or reload.

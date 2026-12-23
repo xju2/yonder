@@ -516,11 +516,14 @@ button:disabled { opacity: 0.6; cursor: default; }
   background: var(--bg-side);
 }
 .pdf-page {
+  position: relative;
   flex: none;
   background: #ffffff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
 .pdf-page canvas { display: block; }
+.pdf-link { position: absolute; }
+.pdf-link:hover { background: rgb(0 100 255 / 0.12); }
 #placeholder {
   position: absolute;
   inset: 0;
