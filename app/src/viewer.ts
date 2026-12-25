@@ -44,7 +44,7 @@ export function createViewer(
   onReload: () => void,
   status: (msg: string) => void,
 ): Viewer {
-  return kind === "pdf" ? new PdfViewer(onReload) : new ImageViewer(path, onReload, status);
+  return kind === "pdf" ? new PdfViewer(path, onReload) : new ImageViewer(path, onReload, status);
 }
 
 function button(label: string, title: string, onClick: () => void): HTMLButtonElement {
@@ -209,6 +209,9 @@ function loadPdfJs(): Promise<PdfJs> {
 const assets = (dir: string) => `${import.meta.env.BASE_URL}pdfjs/${dir}/`;
 
 const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3, 4];
+/** Zoom chosen per PDF path; a path missing from it fits the width. */
+const PDF_ZOOM_KEY = "yonder.pdf-zoom";
+const pdfZooms = (): Record<string, number> => JSON.parse(localStorage.getItem(PDF_ZOOM_KEY) ?? "{}");
 
 class PdfViewer implements Viewer {
   readonly el = document.createElement("div");
@@ -231,7 +234,11 @@ class PdfViewer implements Viewer {
   private backBtn = button("←", "Back (⌘[)", () => this.travel(this.back, this.forward));
   private fwdBtn = button("→", "Forward (⌘])", () => this.travel(this.forward, this.back));
 
-  constructor(onReload: () => void) {
+  constructor(
+    private path: string,
+    onReload: () => void,
+  ) {
+    this.zoom = pdfZooms()[path] ?? null;
     this.el.className = "viewer pdf-viewer";
     this.pagesEl.className = "pdf-pages";
     this.zoomEl.className = "zoom";
@@ -394,6 +401,11 @@ class PdfViewer implements Viewer {
 
   private setZoom(zoom: number | null) {
     this.zoom = zoom;
+    // shortcut: keyed by path alone, so the same path on two hosts shares a zoom.
+    const zooms = pdfZooms();
+    if (zoom === null) delete zooms[this.path];
+    else zooms[this.path] = zoom;
+    localStorage.setItem(PDF_ZOOM_KEY, JSON.stringify(zooms));
     void this.layout();
   }
 
