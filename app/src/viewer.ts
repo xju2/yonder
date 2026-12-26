@@ -436,6 +436,8 @@ class PdfViewer implements Viewer {
       data: new Uint8Array(bytes),
       cMapUrl: assets("cmaps"),
       cMapPacked: true,
+      // Without it WebKit paints pages in software, and the window freezes on a complex plot.
+      enableHWA: true,
       standardFontDataUrl: assets("standard_fonts"),
       wasmUrl: assets("wasm"),
       iccUrl: assets("iccs"),
