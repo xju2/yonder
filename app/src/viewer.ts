@@ -1,4 +1,4 @@
-// Read-only viewers for images and PDFs. Each viewer owns its DOM and can be
+// Read-only viewers for images, PDFs and audio. Each viewer owns its DOM and can be
 // re-loaded with new bytes when the file changes on the remote (a plot that a
 // job regenerated), keeping the zoom and scroll position.
 
@@ -18,7 +18,13 @@ export const IMAGE_TYPES: Record<string, string> = {
   svg: "image/svg+xml",
 };
 
-export type ViewKind = "image" | "pdf";
+const AUDIO_TYPES: Record<string, string> = {
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+};
+
+export type ViewKind = "image" | "pdf" | "audio";
 
 export const extension = (path: string) => path.split("/").pop()!.split(".").pop()!.toLowerCase();
 
@@ -26,6 +32,7 @@ export function viewKindFor(path: string): ViewKind | null {
   const ext = extension(path);
   if (ext === "pdf") return "pdf";
   if (ext in IMAGE_TYPES) return "image";
+  if (ext in AUDIO_TYPES) return "audio";
   return null;
 }
 
@@ -44,6 +51,7 @@ export function createViewer(
   onReload: () => void,
   status: (msg: string) => void,
 ): Viewer {
+  if (kind === "audio") return new AudioViewer(path, onReload);
   return kind === "pdf" ? new PdfViewer(path, onReload) : new ImageViewer(path, onReload, status);
 }
 
@@ -184,6 +192,66 @@ class ImageViewer implements Viewer {
   }
 
   dispose() {
+    if (this.url) URL.revokeObjectURL(this.url);
+  }
+}
+
+// ---- audio
+
+// shortcut: the whole file is fetched before it plays, stream it if long recordings matter
+class AudioViewer implements Viewer {
+  readonly el = document.createElement("div");
+  private audio = document.createElement("audio");
+  private infoEl = document.createElement("span");
+  private url: string | null = null;
+  private length = "";
+
+  constructor(
+    private path: string,
+    onReload: () => void,
+  ) {
+    this.el.className = "viewer";
+    this.audio.controls = true;
+    this.audio.setAttribute("aria-label", path.split("/").pop()!);
+    const stage = document.createElement("div");
+    stage.className = "audio-stage";
+    stage.append(this.audio);
+    this.el.append(toolbar(this.infoEl, button("↻", "Reload from the remote", onReload)), stage);
+  }
+
+  async load(bytes: ArrayBuffer) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: AUDIO_TYPES[extension(this.path)] }));
+    // Check it off-screen first: a bad reload must not replace working audio.
+    const probe = new Audio();
+    probe.preload = "metadata";
+    try {
+      await new Promise<void>((resolve, reject) => {
+        probe.onloadedmetadata = () => resolve();
+        probe.onerror = () => reject(new Error("the audio could not be decoded"));
+        probe.src = url;
+      });
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      throw e;
+    }
+    // A reload keeps the place, and keeps playing.
+    const { currentTime, paused } = this.audio;
+    this.audio.src = url;
+    if (currentTime) this.audio.currentTime = currentTime;
+    if (!paused) void this.audio.play().catch(() => {});
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = url;
+    const s = Math.round(probe.duration);
+    this.length = Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";
+    this.infoEl.textContent = this.length;
+  }
+
+  info() {
+    return this.length;
+  }
+
+  dispose() {
+    this.audio.pause();
     if (this.url) URL.revokeObjectURL(this.url);
   }
 }

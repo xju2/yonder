@@ -178,7 +178,7 @@ interface Tab {
   savedVersion: number;
   view: monaco.editor.ICodeEditorViewState | null;
   el: HTMLElement;
-  /** Image or PDF viewer, for files that are shown rather than edited. */
+  /** Image, PDF or audio viewer, for files that are shown rather than edited. */
   viewer: Viewer | null;
   /** The remote file's size and mtime when last read or saved. */
   version: string | null;

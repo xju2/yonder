@@ -141,6 +141,8 @@ dialog. Cancel ends that login attempt.
 - **Images and PDFs** (PNG, JPEG, GIF, WebP, SVG, PDF, …) open in a viewer.
   When you come back to the window, or press ↻, a file that changed on the
   remote (a regenerated plot, say) is reloaded, keeping zoom and position.
+- **Audio** (MP3, WAV, M4A) plays in a tab. Playback stops when you switch to
+  another tab; press play to carry on from there.
 - **Git:** the sidebar's **Changes** tab lists uncommitted files (staged and
   not) against the last commit; **History** lists commits, and expanding one
   shows its files. Clicking a file opens a side-by-side diff. It is read-only:
@@ -193,7 +195,7 @@ ownership survive.
 | `crates/agent` | `yonder-agent`, the remote side: files, and shells on pseudo-terminals (also built for macOS, for `local`) |
 | `crates/client` | Starts the agent over ssh; request routing; git parsing |
 | `app/src-tauri` | Desktop process: Tauri commands over the client |
-| `app/src` | UI: file tree, tabs, Monaco editor, image and PDF viewers ([pdf.js](https://mozilla.github.io/pdf.js/)), terminals ([xterm.js](https://xtermjs.org/)) |
+| `app/src` | UI: file tree, tabs, Monaco editor, image, PDF and audio viewers ([pdf.js](https://mozilla.github.io/pdf.js/)), terminals ([xterm.js](https://xtermjs.org/)) |
 
 ## Building
 

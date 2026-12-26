@@ -431,7 +431,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 #editor { flex: 1; min-width: 0; }
 #editor-side { flex: 1; min-width: 0; border-left: 1px solid var(--border); }
 
-/* ---- image and PDF viewers */
+/* ---- image, PDF and audio viewers */
 
 #viewer { flex: 1; min-height: 0; min-width: 0; display: flex; }
 #diff { flex: 1; min-height: 0; }
@@ -504,6 +504,9 @@ button:disabled { opacity: 0.6; cursor: default; }
   cursor: zoom-out;
 }
 .image-viewer.fit .image-stage { overflow: hidden; }
+
+.audio-stage { flex: 1; display: grid; place-items: center; padding: 16px; }
+.audio-stage audio { width: min(100%, 480px); }
 
 .pdf-pages {
   flex: 1;
