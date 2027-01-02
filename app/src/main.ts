@@ -452,6 +452,11 @@ const search = new SearchPanel(
 const toggleSidebar = () => workspace.classList.toggle("sidebar-hidden");
 $("toggle-sidebar").addEventListener("click", toggleSidebar);
 
+/** Next or previous tab: of the terminals if one has the keyboard, else of the editor. */
+const stepTab = (by: 1 | -1) => {
+  if (!terminals.stepFocused(by)) editors.stepTab(by);
+};
+
 // Menu items, so their shortcuts work wherever the keyboard is.
 void api.onMenu((id) => {
   if (id.startsWith("ctx-")) return ctxActions[id]?.();
@@ -480,8 +485,8 @@ void api.onMenu((id) => {
   else if (id === "go-to-tab") {
     const files = editors.openFiles().files;
     if (conn && files.length) void picker.open("Go to open tab", files, (f) => void editors.open(f));
-  } else if (id === "next-tab") editors.stepTab(1);
-  else if (id === "prev-tab") editors.stepTab(-1);
+  } else if (id === "next-tab") stepTab(1);
+  else if (id === "prev-tab") stepTab(-1);
   else if (id === "auto-save") toggleAutoSave();
   else if (id === "save-all") void editors.saveAll();
   else if (id === "reopen-tab") editors.reopenClosed();
@@ -500,7 +505,7 @@ document.addEventListener(
     if (!step || !conn || document.querySelector("dialog[open]")) return;
     e.preventDefault();
     e.stopPropagation();
-    editors.stepTab(step);
+    stepTab(step);
   },
   true,
 );

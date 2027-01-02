@@ -44,7 +44,9 @@ dialog. Cancel ends that login attempt.
 - **Selection size:** the status bar shows how many characters are selected.
 - **Window size**, the sidebar's width and the terminal panel's height are
   remembered across restarts.
-- **Switch tabs:** <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd> and <kbd>→</kbd> (View menu).
+- **Switch tabs:** <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd> and <kbd>→</kbd>, or
+  <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> and <kbd>]</kbd> (View menu).
+  With the keyboard in the terminal, they switch terminal tabs instead.
 - **Go to File:** <kbd>Cmd</kbd>+<kbd>P</kbd>; add `:LINE` (as in `main.rs:120`) to open the file there.
 - **Auto save:** File > Toggle Auto Save on Focus Loss saves every edited file when you
   leave the window; a changed-on-remote file still asks first.

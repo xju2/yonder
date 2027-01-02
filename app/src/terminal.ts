@@ -310,6 +310,14 @@ export class TerminalPanel {
     return true;
   }
 
+  /** Show the next (1) or previous (-1) terminal if one has the keyboard; false otherwise. */
+  stepFocused(by: 1 | -1): boolean {
+    if (!this.active || !this.panel.contains(document.activeElement)) return false;
+    const mine = this.mine();
+    this.select(mine[(mine.indexOf(this.active) + by + mine.length) % mine.length]);
+    return true;
+  }
+
   private select(t: Term, focus = true) {
     this.active = t;
     for (const x of this.terms) {
